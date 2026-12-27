@@ -97,9 +97,10 @@ end
 local function stop_search(state)
   local id = state.search_id
   state.search_id = nil
-  if id then kiri.spawn(function()
+  if not id then return end
+  kiri.spawn(function()
     kiri.files.stop_search { search = id }
-  end) end
+  end)
 end
 
 ---@param state table
