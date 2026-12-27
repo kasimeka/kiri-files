@@ -36,6 +36,7 @@ local OP_TITLES = {
   delete = "op_delete",
   archive = "op_archive",
   extract = "op_extract",
+  save = "op_save",
 }
 
 function M.render_progress(job_state)

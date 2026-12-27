@@ -81,6 +81,30 @@ local function with_search(t, fn, overrides)
   end, nil, answers)
 end
 
+-- Mounts the extension as another app opens it with `received`, over jobs that end at once.
+local function with_saving(t, received, fn)
+  local calls = {}
+  t.with_host(function(namespace, name, args)
+    local path = namespace .. "." .. name
+    if path == "app.opened" then
+      return { action = "share", files = received, refused = {} }
+    elseif path == "files.list" then
+      return { offset = 0, total = 0, items = {}, truncated = false }
+    elseif path == "files.status" then
+      return { access = "local" }
+    elseif path == "files.start" then
+      calls.start = args
+      return { job = 1 }
+    elseif path == "files.job" then
+      return { state = "done", op = "save", changed_count = #received, skipped_count = 0 }
+    end
+    return nil
+  end, function(host)
+    host.mount(ext)
+    fn(host, calls)
+  end)
+end
+
 -- The drawer's items by id, whichever section they are in.
 local function drawer_items(host)
   local items = {}
@@ -253,7 +277,7 @@ return {
         asked[#asked + 1] = args
         local answer = answers[math.min(#asked, #answers)]
         answer.offset = args.offset
-        return answer
+        return answer.state == "running" and t.more(answer) or answer
       end,
     }
     with_folders(t, function(host)
@@ -536,6 +560,62 @@ return {
       t.eq(host.get_state().job_state.tag, "Idle")
       t.eq(#host.toasts, 0)
     end, nil, overrides)
+  end,
+
+  ["an image opens in the viewer, among the others of its folder"] = function(t)
+    local entries = {
+      { name = "a.png", kind = "image", thumbnail = "image:1:1:/sdcard/a.png" },
+      { name = "notes.txt", kind = "document", mime = "text/plain" },
+      { name = "b.png", kind = "image", thumbnail = "image:1:1:/sdcard/b.png" },
+    }
+    with_folders(
+      t,
+      function(host, calls)
+        host.send(ext, { type = "click", id = "item:/sdcard/b.png" })
+        local viewer = host.view(ext).viewer
+        t.eq(#viewer.pictures, 2)
+        t.eq(viewer.index, 2)
+        host.send(ext, { type = "change", id = "viewer", value = 1 })
+        host.send(ext, { type = "click", id = "viewer_share" })
+        t.eq(calls.share.paths[1], "/sdcard/a.png")
+        host.send(ext, { type = "click", id = "viewer:close" })
+        t.eq(host.view(ext).viewer, nil)
+      end,
+      nil,
+      {
+        list = function(args)
+          return { offset = args.offset, total = 3, items = entries, truncated = false }
+        end,
+      }
+    )
+  end,
+
+  ["a file from another app is saved in the folder shown, under the name typed"] = function(t)
+    local received = { { uri = "content://mail/1", name = "report/final.pdf" } }
+    with_saving(t, received, function(host, calls)
+      t.eq(host.get_state().path, "/sdcard/Download")
+      t.eq(host.view(ext).bottom_bar.child.value, "report_final.pdf")
+      host.send(ext, { type = "change", id = "save_name", value = "a/b" })
+      host.send(ext, { type = "click", id = "save_here" })
+      t.eq(calls.start, nil)
+      host.send(ext, { type = "change", id = "save_name", value = " mine.pdf " })
+      host.send(ext, { type = "click", id = "save_here" })
+      t.eq(calls.start.op, "save")
+      t.eq(calls.start.target, "/sdcard/Download")
+      t.eq(calls.start.files[1].uri, "content://mail/1")
+      t.eq(calls.start.files[1].name, "mine.pdf")
+      t.eq(host.view(ext).bottom_bar, nil)
+    end)
+  end,
+
+  ["several files keep their names, and saving can be left"] = function(t)
+    local received = { { uri = "u:1", name = "a" }, { uri = "u:2", name = "b" } }
+    with_saving(t, received, function(host, calls)
+      t.eq(host.view(ext).bottom_bar.child.type, "note")
+      host.send(ext, { type = "click", id = "save_cancel" })
+      t.eq(host.view(ext).bottom_bar, nil)
+      t.eq(calls.start, nil)
+    end)
   end,
 
   ["all bottom sheets render using valid ui.bottom_sheet nodes"] = function(t)

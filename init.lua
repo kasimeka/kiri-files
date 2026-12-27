@@ -8,15 +8,16 @@ local open_as_mod = require("src.open_as")
 local path_mod = require("src.path")
 local prefs_mod = require("src.prefs")
 local properties_mod = require("src.properties")
+local saving_mod = require("src.saving")
 local storage_mod = require("src.storage")
 local t = require("src.strings")
+local viewer_mod = require("src.viewer")
 
 -- Folders that Back returns to, newest last.
 local TRAIL_MAX = 64
 
 -- A search waits for the typing to pause, and then shows this often what it has found.
 local SEARCH_TYPING_MS = 300
-local SEARCH_POLL_MS = 200
 
 local function count_sel(sel)
   local n = 0
@@ -35,20 +36,19 @@ local function selected_paths(state)
   return out
 end
 
--- Shows what search `id` has found, again and again until it is over or something else is to be shown.
+-- Shows what search `id` finds until it is over or something else is to be shown.
 local function follow_search(seq, id)
-  while true do
+  local function shown_page()
+    return { search = id, offset = kiri.state().search_offset, limit = browser_mod.PAGE_ROWS }
+  end
+  for result in kiri.follow(kiri.files.found, shown_page) do
     local st = kiri.state()
-    local result =
-      kiri.files.found { search = id, offset = st.search_offset, limit = browser_mod.PAGE_ROWS }
-    st = kiri.state()
     if st.load_seq ~= seq then return end
     local running = result.ok and result.value.state == "running"
-    local failure = not result.ok and result.error.message
+    st.refreshing = running
+    st.failure = not result.ok and result.error.message
       or result.value.state == "failed" and result.value.message
       or nil
-    st.refreshing = running
-    st.failure = failure
     -- What an earlier search found stays until this one has something to show.
     if result.ok and (result.value.total > 0 or not running) then
       local page = result.value
@@ -58,7 +58,6 @@ local function follow_search(seq, id)
       st.truncated = page.truncated == true
     end
     kiri.commit(st)
-    if not running or not kiri.sleep_ms(SEARCH_POLL_MS) then return end
   end
 end
 
@@ -255,8 +254,18 @@ local function open_as(path, kind)
   end
 end
 
+local function open_viewer(path)
+  local st = kiri.state()
+  local viewer = viewer_mod.open(st, path)
+  if not viewer then return false end
+  st.viewer = viewer
+  kiri.commit(st)
+  return true
+end
+
 local function open_file(entry, full)
   local name = entry.name
+  if open_viewer(full) then return end
   if kiri.value(kiri.files.can_install { name = name }) then
     if kiri.files.install({ paths = { full } }).ok then
       kiri.open_extension("install")
@@ -268,10 +277,10 @@ local function open_file(entry, full)
   open_elsewhere(full, name, false)
 end
 
-local function poll_job(job_id, done)
+local function follow_job(job_id, done)
   kiri.spawn(function()
-    while true do
-      local js = jobs_mod.from_result(kiri.files.job { job = job_id })
+    for result in kiri.follow(kiri.files.job, { job = job_id }) do
+      local js = jobs_mod.from_result(result)
       local st = kiri.state()
       st.job_id = job_id
       st.job_state = js
@@ -283,23 +292,17 @@ local function poll_job(job_id, done)
         if st.clipboard and st.clipboard.mode == "cut" and js.op == "move" then
           st.clipboard = nil
         end
+        if tag == "Done" and js.op == "save" and js.changed_count > 0 then st.saving = nil end
         if tag == "Done" and done then
           kiri.toast(js.skipped_count > 0 and (t("done_skipped", done, js.skipped_count)) or done)
         end
-        kiri.commit(st)
-        reload()
-        break
       elseif tag == "Failed" then
         st.job_id = nil
         st.conflict_apply_all = false
-        kiri.commit(st)
-        reload()
-        break
-      else
-        kiri.commit(st)
-        if not kiri.sleep_ms(150) then break end
       end
+      kiri.commit(st)
     end
+    reload()
   end)
 end
 
@@ -307,10 +310,27 @@ local function start_job(request, done)
   kiri.spawn(function()
     local result = kiri.files.start(request)
     if result.ok then
-      poll_job(result.value.job, done)
+      follow_job(result.value.job, done)
     else
       kiri.toast(result.error.message)
     end
+  end)
+end
+
+-- Shows the folder to save in, with what another app sent below it.
+local function receive_files()
+  kiri.spawn(function()
+    local files = saving_mod.received()
+    if not files then return end
+    if #files == 0 then
+      kiri.toast(t("nothing_to_save"))
+      return
+    end
+    local st = kiri.state()
+    st.saving = files
+    st.viewer = nil
+    navigate_to(st, saving_mod.FOLDER)
+    kiri.commit(st)
   end)
 end
 
@@ -480,6 +500,7 @@ end
 return {
   init = function()
     init_async()
+    receive_files()
     return {
       path = "/sdcard",
       trail = {},
@@ -507,6 +528,8 @@ return {
       archive = nil,
       open_as = nil,
       editor = nil,
+      viewer = nil,
+      saving = nil,
       job_id = nil,
       job_state = jobs_mod.idle(),
       conflict_apply_all = false,
@@ -515,6 +538,7 @@ return {
 
   update = function(state, ev)
     if ev.type == "resume" then
+      receive_files()
       if not browser_mod.searching(state) then load_page(state, { refresh = true }) end
       return state
     end
@@ -559,6 +583,10 @@ return {
         prefs_mod.save_hidden(state.hidden)
       elseif ev.id == "conflict_apply_all" then
         state.conflict_apply_all = ev.value == true
+      elseif ev.id == "save_name" and state.saving then
+        state.saving[1].name = ev.value or ""
+      elseif ev.id == "viewer" and state.viewer then
+        state.viewer.index = math.max(1, math.min(ev.value, #state.viewer.pictures))
       elseif ev.id == "editor_text" and state.editor then
         state.editor.text = ev.value or ""
         state.editor.dirty = true
@@ -707,6 +735,25 @@ return {
         kiri.spawn(function()
           open_elsewhere(path, name, true)
         end)
+      elseif id == "viewer:close" then
+        state.viewer = nil
+      elseif id == "viewer_share" and state.viewer then
+        local path = viewer_mod.path(state.viewer)
+        kiri.spawn(function()
+          local shared = kiri.files.share { paths = { path } }
+          if not shared.ok then kiri.toast(shared.error.message) end
+        end)
+      elseif id == "viewer_open_with" and state.viewer then
+        local path = viewer_mod.path(state.viewer)
+        kiri.spawn(function()
+          open_elsewhere(path, path_mod.basename(path), true)
+        end)
+      elseif id == "viewer_delete" and state.viewer then
+        state.dialog = { kind = "confirm_delete", paths = { viewer_mod.path(state.viewer) } }
+      elseif id == "save_cancel" then
+        state.saving = nil
+      elseif id == "save_here" and state.saving and saving_mod.can_save(state.saving) then
+        start_job(saving_mod.request(state.saving, state.path), t("saved"))
       elseif id == "sel_props" then
         local full = selected_paths(state)[1]
         if full then
@@ -784,6 +831,7 @@ return {
       elseif id == "del_dlg:confirm" and state.dialog and state.dialog.paths then
         local paths = state.dialog.paths
         state.dialog = nil
+        state.viewer = nil
         state.selected = {}
         start_job { op = "delete", paths = paths }
       elseif id == "job_err_dlg:dismiss" or id == "job_err_dlg:confirm" then
@@ -849,6 +897,8 @@ return {
       drawer = storage_mod.build_drawer(state),
       dialog = dialog,
       sheet = sheet,
+      viewer = state.viewer and viewer_mod.render(state.viewer) or nil,
+      bottom_bar = state.saving and saving_mod.render_bar(state.saving, state.job_id ~= nil) or nil,
     }
   end,
 }
