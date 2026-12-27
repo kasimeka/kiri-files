@@ -22,18 +22,14 @@ local function dedupe_and_cap(list, max_count)
     if type(p) == "string" and p ~= "" and not seen[p] then
       seen[p] = true
       out[#out + 1] = p
-      if #out >= max_count then
-        break
-      end
+      if #out >= max_count then break end
     end
   end
   return out
 end
 
 local function split_lines(raw)
-  if type(raw) ~= "string" or raw == "" then
-    return {}
-  end
+  if type(raw) ~= "string" or raw == "" then return {} end
   local out = {}
   for line in raw:gmatch("[^\n]+") do
     out[#out + 1] = line
@@ -42,13 +38,15 @@ local function split_lines(raw)
 end
 
 function M.load()
-  local sort_key = kiri.value(kiri.prefs.get({ key = PREF_SORT_KEY }))
-  local sort_order = kiri.value(kiri.prefs.get({ key = PREF_SORT_ORDER }))
-  local hidden = kiri.value(kiri.prefs.get({ key = PREF_HIDDEN }))
-  local bookmarks = split_lines(kiri.value(kiri.prefs.get({ key = PREF_BOOKMARKS })))
-  local recents = split_lines(kiri.value(kiri.prefs.get({ key = PREF_RECENTS })))
+  local sort_key = kiri.value(kiri.prefs.get { key = PREF_SORT_KEY })
+  local sort_order = kiri.value(kiri.prefs.get { key = PREF_SORT_ORDER })
+  local hidden = kiri.value(kiri.prefs.get { key = PREF_HIDDEN })
+  local bookmarks = split_lines(kiri.value(kiri.prefs.get { key = PREF_BOOKMARKS }))
+  local recents = split_lines(kiri.value(kiri.prefs.get { key = PREF_RECENTS }))
   return {
-    sort_key = (sort_key == "modified" or sort_key == "size" or sort_key == "extension") and sort_key or "name",
+    sort_key = (sort_key == "modified" or sort_key == "size" or sort_key == "extension")
+        and sort_key
+      or "name",
     sort_order = (sort_order == "desc") and "desc" or "asc",
     hidden = (hidden == "show") and "show" or "hide",
     bookmarks = dedupe_and_cap(bookmarks, M.BOOKMARKS_MAX),
@@ -58,21 +56,21 @@ end
 
 function M.save_sort(sort_key, sort_order)
   kiri.spawn(function()
-    kiri.prefs.set({ key = PREF_SORT_KEY, value = sort_key })
-    kiri.prefs.set({ key = PREF_SORT_ORDER, value = sort_order })
+    kiri.prefs.set { key = PREF_SORT_KEY, value = sort_key }
+    kiri.prefs.set { key = PREF_SORT_ORDER, value = sort_order }
   end)
 end
 
 function M.save_hidden(hidden)
   kiri.spawn(function()
-    kiri.prefs.set({ key = PREF_HIDDEN, value = hidden })
+    kiri.prefs.set { key = PREF_HIDDEN, value = hidden }
   end)
 end
 
 function M.save_bookmarks(bookmarks)
   local capped = dedupe_and_cap(bookmarks, M.BOOKMARKS_MAX)
   kiri.spawn(function()
-    kiri.prefs.set({ key = PREF_BOOKMARKS, value = table.concat(capped, "\n") })
+    kiri.prefs.set { key = PREF_BOOKMARKS, value = table.concat(capped, "\n") }
   end)
   return capped
 end
@@ -80,7 +78,7 @@ end
 function M.save_recents(recents)
   local capped = dedupe_and_cap(recents, M.RECENTS_MAX)
   kiri.spawn(function()
-    kiri.prefs.set({ key = PREF_RECENTS, value = table.concat(capped, "\n") })
+    kiri.prefs.set { key = PREF_RECENTS, value = table.concat(capped, "\n") }
   end)
   return capped
 end
@@ -90,9 +88,7 @@ function M.push_recent(recents, target_path)
   for _, p in ipairs(recents or {}) do
     if p ~= target_path then
       next_list[#next_list + 1] = p
-      if #next_list >= M.RECENTS_MAX then
-        break
-      end
+      if #next_list >= M.RECENTS_MAX then break end
     end
   end
   return M.save_recents(next_list)
@@ -100,9 +96,7 @@ end
 
 function M.has_bookmark(bookmarks, target_path)
   for _, p in ipairs(bookmarks or {}) do
-    if p == target_path then
-      return true
-    end
+    if p == target_path then return true end
   end
   return false
 end
@@ -118,9 +112,7 @@ function M.toggle_bookmark(bookmarks, target_path)
     end
   end
   if not removed then
-    if #out >= M.BOOKMARKS_MAX then
-      return bookmarks, false
-    end
+    if #out >= M.BOOKMARKS_MAX then return bookmarks, false end
     out[#out + 1] = target_path
   end
   return M.save_bookmarks(out), not removed

@@ -42,44 +42,48 @@ function M.render_sheet(prop)
   local entry = prop.entry
   local mode_bits = prop.mode_bits or ((entry.mode or 0) % 4096)
   local rows = {
-    ui.list_item({ headline = t("prop_path"), supporting = prop.path }),
-    ui.list_item({ headline = t("prop_type"), supporting = t("type_" .. (entry.entry_kind or "unknown")) }),
-    ui.list_item({ headline = t("prop_size"), supporting = t("bytes", entry.size or 0) }),
-    ui.list_item({
+    ui.list_item { headline = t("prop_path"), supporting = prop.path },
+    ui.list_item {
+      headline = t("prop_type"),
+      supporting = t("type_" .. (entry.entry_kind or "unknown")),
+    },
+    ui.list_item { headline = t("prop_size"), supporting = t("bytes", entry.size or 0) },
+    ui.list_item {
       headline = t("prop_owner"),
       supporting = tostring(entry.uid or 0) .. ":" .. tostring(entry.gid or 0),
-    }),
-    ui.list_item({
+    },
+    ui.list_item {
       headline = t("prop_mode"),
       supporting = (entry.mode_symbolic or "") .. " (" .. M.octal_of(mode_bits) .. ")",
-    }),
+    },
   }
   if entry.symlink_target then
-    rows[#rows + 1] = ui.list_item({ headline = t("prop_symlink"), supporting = entry.symlink_target })
+    rows[#rows + 1] =
+      ui.list_item { headline = t("prop_symlink"), supporting = entry.symlink_target }
   end
   if entry.selinux and entry.selinux ~= "" then
-    rows[#rows + 1] = ui.list_item({ headline = t("prop_selinux"), supporting = entry.selinux })
+    rows[#rows + 1] = ui.list_item { headline = t("prop_selinux"), supporting = entry.selinux }
   end
 
-  rows[#rows + 1] = ui.section_header({ text = t("permissions") })
+  rows[#rows + 1] = ui.section_header { text = t("permissions") }
   for _, def in ipairs(BIT_DEFS) do
-    rows[#rows + 1] = ui.list_item({
+    rows[#rows + 1] = ui.list_item {
       headline = t(def.label),
       switch_id = "prop_bit:" .. def.key,
       switch_checked = has_bit(mode_bits, def.bit),
-    })
+    }
   end
 
-  rows[#rows + 1] = ui.button({
+  rows[#rows + 1] = ui.button {
     id = "prop_apply_mode",
     label = t("apply_permissions", M.octal_of(mode_bits)),
-  })
+  }
 
-  return ui.bottom_sheet({
+  return ui.bottom_sheet {
     id = "prop_sheet",
     title = path_mod.basename(prop.path),
-    content = ui.list({ items = rows, spacing_dp = 6 }),
-  })
+    content = ui.list { items = rows, spacing_dp = 6 },
+  }
 end
 
 return M

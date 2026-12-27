@@ -1,13 +1,20 @@
-local path_mod = require("src.path")
-local prefs_mod = require("src.prefs")
-local jobs_mod = require("src.jobs")
-local properties_mod = require("src.properties")
 local archives_mod = require("src.archives")
 local conflicts_mod = require("src.conflicts")
 local editor_mod = require("src.editor")
 local ext = require("init")
+local jobs_mod = require("src.jobs")
+local path_mod = require("src.path")
+local prefs_mod = require("src.prefs")
+local properties_mod = require("src.properties")
 
-local RUNNING = { state = "running", op = "copy", done_count = 0, total_count = 2, bytes_done = 0, current_name = "a" }
+local RUNNING = {
+  state = "running",
+  op = "copy",
+  done_count = 0,
+  total_count = 2,
+  bytes_done = 0,
+  current_name = "a",
+}
 local FOLDER_NAMES = { "Docs", "notes.txt" }
 local NOTE = { name = "note.txt", folder = "/sdcard", detail = "3 kB", mime = "text/plain" }
 local DEEP_NOTES = { name = "notes", folder = "/sdcard/Docs/old", directory = true }
@@ -17,7 +24,11 @@ local function with_folders(t, fn, names, overrides)
   local calls = { list = {}, open_with = {} }
   local entries = {}
   for i, name in ipairs(names or FOLDER_NAMES) do
-    entries[i] = { name = name, directory = name == "Docs", mime = name:match("png$") and "image/png" or "text/plain" }
+    entries[i] = {
+      name = name,
+      directory = name == "Docs",
+      mime = name:match("png$") and "image/png" or "text/plain",
+    }
   end
   t.with_host(function(namespace, name, args)
     if namespace ~= "files" then
@@ -52,7 +63,13 @@ local function with_search(t, fn, overrides)
       return { search = 7 }
     end,
     found = function(args)
-      return { state = "done", truncated = false, offset = args.offset, total = 2, items = { NOTE, DEEP_NOTES } }
+      return {
+        state = "done",
+        truncated = false,
+        offset = args.offset,
+        total = 2,
+        items = { NOTE, DEEP_NOTES },
+      }
     end,
   }
   for name, answer in pairs(overrides) do
@@ -136,17 +153,27 @@ return {
       return jobs_mod.from_result({ ok = true, value = state }).tag
     end
     local ran = { op = "copy", changed_count = 2, skipped_count = 0 }
-    t.eq(jobs_mod.from_result({ ok = false, error = { code = "not_found", message = "" } }).tag, "Idle")
+    t.eq(
+      jobs_mod.from_result({ ok = false, error = { code = "not_found", message = "" } }).tag,
+      "Idle"
+    )
     t.eq(tag_of(RUNNING), "Running")
     t.eq(
-      tag_of({ state = "conflict", op = "move", source = "/a", target = "/b", kind = "file_on_file", can_merge = true }),
+      tag_of {
+        state = "conflict",
+        op = "move",
+        source = "/a",
+        target = "/b",
+        kind = "file_on_file",
+        can_merge = true,
+      },
       "Conflict"
     )
-    for state, tag in pairs({ done = "Done", cancelled = "Cancelled" }) do
+    for state, tag in pairs { done = "Done", cancelled = "Cancelled" } do
       ran.state = state
       t.eq(tag_of(ran), tag)
     end
-    t.eq(tag_of({ state = "failed", op = "copy", message = "denied" }), "Failed")
+    t.eq(tag_of { state = "failed", op = "copy", message = "denied" }, "Failed")
 
     local mode = 420 -- 0644
     t.eq(properties_mod.octal_of(mode), "0644")
@@ -296,7 +323,13 @@ return {
       t.eq(#host.toasts, 1)
     end, {
       found = function(args)
-        return { state = "done", truncated = true, offset = args.offset, total = 10000, items = { NOTE } }
+        return {
+          state = "done",
+          truncated = true,
+          offset = args.offset,
+          total = 10000,
+          items = { NOTE },
+        }
       end,
     })
   end,
@@ -318,7 +351,10 @@ return {
       host.send(ext, { type = "long_click", id = "item:/sdcard/note.txt" })
       host.send(ext, { type = "click", id = "sel_all" })
       host.send(ext, { type = "click", id = "sel_copy" })
-      t.deep_eq(host.get_state().clipboard.paths, { "/sdcard/Docs/old/notes", "/sdcard/far/note", "/sdcard/note.txt" })
+      t.deep_eq(
+        host.get_state().clipboard.paths,
+        { "/sdcard/Docs/old/notes", "/sdcard/far/note", "/sdcard/note.txt" }
+      )
     end, {
       found_paths = function()
         local paths = { "/sdcard/note.txt", "/sdcard/Docs/old/notes", "/sdcard/far/note" }
@@ -335,14 +371,20 @@ return {
       t.eq(host.view(ext).selection_top_bar.count, 3)
       t.eq(host.toasts[1], "Selected the first 3 of 9000")
       host.send(ext, { type = "click", id = "sel_cut" })
-      t.deep_eq(host.get_state().clipboard.paths, { "/sdcard/Docs", "/sdcard/far.txt", "/sdcard/notes.txt" })
+      t.deep_eq(
+        host.get_state().clipboard.paths,
+        { "/sdcard/Docs", "/sdcard/far.txt", "/sdcard/notes.txt" }
+      )
     end)
   end,
 
   ["files that are not text open in another app and say so when none can"] = function(t)
     with_folders(t, function(host, calls)
       host.send(ext, { type = "click", id = "item:/sdcard/photo.png" })
-      t.deep_eq(calls.open_with[1], { path = "/sdcard/photo.png", name = "photo.png", chooser = false })
+      t.deep_eq(
+        calls.open_with[1],
+        { path = "/sdcard/photo.png", name = "photo.png", chooser = false }
+      )
       t.eq(host.get_state().editor, nil)
       t.eq(host.toasts[1], "No app can open photo.png")
 
@@ -356,7 +398,10 @@ return {
     with_folders(t, function(host, calls)
       host.send(ext, { type = "long_click", id = "item:/sdcard/notes.txt" })
       host.send(ext, { type = "click", id = "sel_open_with" })
-      t.deep_eq(calls.open_with[1], { path = "/sdcard/notes.txt", name = "notes.txt", chooser = true })
+      t.deep_eq(
+        calls.open_with[1],
+        { path = "/sdcard/notes.txt", name = "notes.txt", chooser = true }
+      )
     end)
   end,
 
@@ -384,13 +429,19 @@ return {
       )
     end, { "game.apk" }, {
       archive_entries = function()
-        return { format = "zip", offset = 0, total = 1, items = { { path = "a", directory = false, size = 1 } } }
+        return {
+          format = "zip",
+          offset = 0,
+          total = 1,
+          items = { { path = "a", directory = false, size = 1 } },
+        }
       end,
       read_text = function()
         return t.fail("unsupported")
       end,
       preview = function(args)
-        return args.as_text and { kind = "text", text = "PK", truncated = false } or { kind = "binary" }
+        return args.as_text and { kind = "text", text = "PK", truncated = false }
+          or { kind = "binary" }
       end,
     })
   end,
@@ -416,9 +467,7 @@ return {
 
   ["a folder that cannot be read says why and offers another try"] = function(t)
     t.with_host(function(_, method)
-      if method == "list" then
-        return t.fail("denied", "permission denied")
-      end
+      if method == "list" then return t.fail("denied", "permission denied") end
       return method == "status" and { access = "local", state = "installed" } or nil
     end, function(host)
       host.mount(ext)
@@ -435,13 +484,13 @@ return {
       host.send(ext, { type = "click", id = "sel_delete" })
       t.eq(host.view(ext).dialog.message, "This cannot be undone.")
     end)
-    local running = jobs_mod.render_progress(jobs_mod.from_result({ ok = true, value = RUNNING }))
+    local running = jobs_mod.render_progress(jobs_mod.from_result { ok = true, value = RUNNING })
     t.eq(running.caption, "a (0/2)")
     t.eq(running.cancellable, true)
-    local failed = jobs_mod.render_progress(jobs_mod.from_result({
+    local failed = jobs_mod.render_progress(jobs_mod.from_result {
       ok = true,
       value = { state = "failed", op = "delete", message = "cannot remove /a/b: busy" },
-    }))
+    })
     t.eq(failed.message, "cannot remove /a/b: busy")
   end,
 
@@ -490,28 +539,36 @@ return {
   end,
 
   ["all bottom sheets render using valid ui.bottom_sheet nodes"] = function(t)
-    local ed = editor_mod.render_sheet({ path = "/sdcard/a.txt", text = "hi\nworld", dirty = true })
+    local ed = editor_mod.render_sheet { path = "/sdcard/a.txt", text = "hi\nworld", dirty = true }
     t.eq(ed.type, "bottom_sheet")
     t.eq(ed.id, "editor_sheet")
 
-    local cf = conflicts_mod.render_dialog({ source = "/a", target = "/b", can_merge = true }, false)
+    local cf =
+      conflicts_mod.render_dialog({ source = "/a", target = "/b", can_merge = true }, false)
     t.eq(cf.type, "bottom_sheet")
     t.eq(cf.id, "conflict_sheet")
 
-    local pr = properties_mod.render_sheet({
+    local pr = properties_mod.render_sheet {
       path = "/sdcard/a.txt",
       mode_bits = 420,
-      entry = { entry_kind = "regular_file", size = 10, uid = 0, gid = 0, mode = 33188, mode_symbolic = "-rw-r--r--" },
-    })
+      entry = {
+        entry_kind = "regular_file",
+        size = 10,
+        uid = 0,
+        gid = 0,
+        mode = 33188,
+        mode_symbolic = "-rw-r--r--",
+      },
+    }
     t.eq(pr.type, "bottom_sheet")
     t.eq(pr.id, "prop_sheet")
 
-    local ar = archives_mod.render_sheet({
+    local ar = archives_mod.render_sheet {
       path = "/sdcard/a.zip",
       format = "zip",
       total = 1,
       entries = { { path = "hello.txt", directory = false, size = 5 } },
-    })
+    }
     t.eq(ar.type, "bottom_sheet")
     t.eq(ar.id, "archive_sheet")
   end,

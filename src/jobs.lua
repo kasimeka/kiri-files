@@ -26,9 +26,7 @@ end
 
 -- What `kiri.files.job` answered. A job that the host no longer knows is over.
 function M.from_result(result)
-  if not result.ok then
-    return M.idle()
-  end
+  if not result.ok then return M.idle() end
   return VARIANTS[result.value.state](result.value)
 end
 
@@ -52,13 +50,13 @@ function M.render_progress(job_state)
         frac = s.done_count / s.total_count
         label = label .. " (" .. s.done_count .. "/" .. s.total_count .. ")"
       end
-      return ui.progress_dialog({
+      return ui.progress_dialog {
         id = "job_dlg",
         title = t(OP_TITLES[s.op]),
         caption = label,
         fraction = frac,
         cancellable = true,
-      })
+      }
     end,
     Conflict = function()
       return nil
@@ -70,11 +68,11 @@ function M.render_progress(job_state)
       return nil
     end,
     Failed = function(s)
-      return ui.done_dialog({
+      return ui.done_dialog {
         id = "job_err_dlg",
         title = t("job_failed", t(OP_TITLES[s.op])),
         message = s.message,
-      })
+      }
     end,
   })
 end

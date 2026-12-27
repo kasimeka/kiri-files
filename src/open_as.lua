@@ -29,13 +29,17 @@ local KINDS = {
 function M.render_sheet(path)
   local rows = {}
   for i, kind in ipairs(KINDS) do
-    rows[i] = ui.list_item({ id = "open_as:" .. kind.id, headline = t("open_as_" .. kind.id), icon = kind.icon })
+    rows[i] = ui.list_item {
+      id = "open_as:" .. kind.id,
+      headline = t("open_as_" .. kind.id),
+      icon = kind.icon,
+    }
   end
-  return ui.bottom_sheet({
+  return ui.bottom_sheet {
     id = "open_as_sheet",
     title = t("open_as_title", path_mod.basename(path)),
-    content = ui.list({ items = rows, spacing_dp = 6 }),
-  })
+    content = ui.list { items = rows, spacing_dp = 6 },
+  }
 end
 
 return M

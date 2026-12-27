@@ -1,14 +1,14 @@
 local ui = kiri.ui
+local archives_mod = require("src.archives")
+local browser_mod = require("src.browser")
+local conflicts_mod = require("src.conflicts")
+local editor_mod = require("src.editor")
+local jobs_mod = require("src.jobs")
+local open_as_mod = require("src.open_as")
 local path_mod = require("src.path")
 local prefs_mod = require("src.prefs")
-local storage_mod = require("src.storage")
-local browser_mod = require("src.browser")
-local jobs_mod = require("src.jobs")
-local conflicts_mod = require("src.conflicts")
 local properties_mod = require("src.properties")
-local archives_mod = require("src.archives")
-local open_as_mod = require("src.open_as")
-local editor_mod = require("src.editor")
+local storage_mod = require("src.storage")
 local t = require("src.strings")
 
 -- Folders that Back returns to, newest last.
@@ -21,9 +21,7 @@ local SEARCH_POLL_MS = 200
 local function count_sel(sel)
   local n = 0
   for _, v in pairs(sel or {}) do
-    if v then
-      n = n + 1
-    end
+    if v then n = n + 1 end
   end
   return n
 end
@@ -31,9 +29,7 @@ end
 local function selected_paths(state)
   local out = {}
   for path, v in pairs(state.selected) do
-    if v then
-      out[#out + 1] = path
-    end
+    if v then out[#out + 1] = path end
   end
   table.sort(out)
   return out
@@ -43,11 +39,10 @@ end
 local function follow_search(seq, id)
   while true do
     local st = kiri.state()
-    local result = kiri.files.found({ search = id, offset = st.search_offset, limit = browser_mod.PAGE_ROWS })
+    local result =
+      kiri.files.found { search = id, offset = st.search_offset, limit = browser_mod.PAGE_ROWS }
     st = kiri.state()
-    if st.load_seq ~= seq then
-      return
-    end
+    if st.load_seq ~= seq then return end
     local running = result.ok and result.value.state == "running"
     local failure = not result.ok and result.error.message
       or result.value.state == "failed" and result.value.message
@@ -59,15 +54,11 @@ local function follow_search(seq, id)
       local page = result.value
       st.page = { offset = page.offset, total = page.total, entries = page.items }
       -- The search field lies over the subtitle, where a folder says this.
-      if page.truncated and not st.truncated then
-        kiri.toast(t("first_files", page.total))
-      end
+      if page.truncated and not st.truncated then kiri.toast(t("first_files", page.total)) end
       st.truncated = page.truncated == true
     end
     kiri.commit(st)
-    if not running or not kiri.sleep_ms(SEARCH_POLL_MS) then
-      return
-    end
+    if not running or not kiri.sleep_ms(SEARCH_POLL_MS) then return end
   end
 end
 
@@ -78,22 +69,16 @@ local function start_search(state, wait_ms)
   state.refreshing = true
   local seq = state.load_seq
   kiri.spawn(function()
-    if wait_ms > 0 then
-      kiri.sleep_ms(wait_ms)
-    end
+    if wait_ms > 0 then kiri.sleep_ms(wait_ms) end
     local st = kiri.state()
-    if st.load_seq ~= seq then
-      return
-    end
-    local result = kiri.files.search({
+    if st.load_seq ~= seq then return end
+    local result = kiri.files.search {
       path = st.path,
       query = st.search_query,
       show_hidden = st.hidden == "show",
-    })
+    }
     st = kiri.state()
-    if st.load_seq ~= seq then
-      return
-    end
+    if st.load_seq ~= seq then return end
     if not result.ok then
       st.refreshing = false
       st.page = nil
@@ -112,11 +97,9 @@ end
 local function stop_search(state)
   local id = state.search_id
   state.search_id = nil
-  if id then
-    kiri.spawn(function()
-      kiri.files.stop_search({ search = id })
-    end)
-  end
+  if id then kiri.spawn(function()
+    kiri.files.stop_search { search = id }
+  end) end
 end
 
 ---@param state table
@@ -127,26 +110,21 @@ local function load_page(state, opts)
   state.refreshing = refresh
   state.load_seq = state.load_seq + 1
   local seq = state.load_seq
-  local args = browser_mod.page_args(state, opts.offset or (state.page and state.page.offset) or 0, refresh)
+  local args =
+    browser_mod.page_args(state, opts.offset or (state.page and state.page.offset) or 0, refresh)
   kiri.spawn(function()
     local status = refresh and kiri.value(kiri.files.status()) or nil
     local result = kiri.files.list(args)
     local st = kiri.state()
-    if st.load_seq ~= seq then
-      return
-    end
+    if st.load_seq ~= seq then return end
     st.refreshing = false
-    if status then
-      st.privileged = status.access == "privileged"
-    end
+    if status then st.privileged = status.access == "privileged" end
     if result.ok then
       local page = result.value
       st.page = { offset = page.offset, total = page.total, entries = page.items }
       st.truncated = page.truncated
       st.failure = nil
-      if opts.push_recent then
-        st.recents = prefs_mod.push_recent(st.recents, st.path)
-      end
+      if opts.push_recent then st.recents = prefs_mod.push_recent(st.recents, st.path) end
     else
       st.page = nil
       st.failure = result.error.message
@@ -166,13 +144,9 @@ local function reload()
 end
 
 local function change_search(state, query)
-  if query == state.search_query then
-    return
-  end
+  if query == state.search_query then return end
   if query:match("%S") then
-    if not browser_mod.searching(state) then
-      state.page = nil
-    end
+    if not browser_mod.searching(state) then state.page = nil end
     state.search_query = query
     start_search(state, SEARCH_TYPING_MS)
   else
@@ -200,9 +174,7 @@ local function navigate_to(state, target_path)
     state.drawer_open = false
     return
   end
-  if #state.trail == TRAIL_MAX then
-    table.remove(state.trail, 1)
-  end
+  if #state.trail == TRAIL_MAX then table.remove(state.trail, 1) end
   state.trail[#state.trail + 1] = state.path
   show_folder(state, target_path)
 end
@@ -221,7 +193,8 @@ local function change(run, args, done)
 end
 
 local function open_elsewhere(path, name, chooser, mime_type)
-  local result = kiri.files.open_with({ path = path, name = name, chooser = chooser, mime_type = mime_type })
+  local result =
+    kiri.files.open_with { path = path, name = name, chooser = chooser, mime_type = mime_type }
   if not result.ok then
     kiri.toast(result.error.code == "unsupported" and t("no_app", name) or result.error.message)
   end
@@ -230,17 +203,22 @@ end
 -- The rest of these open a file here and answer whether they could.
 
 local function open_archive(path)
-  local result = kiri.files.archive_entries({ path = path, limit = archives_mod.ROWS_MAX })
+  local result = kiri.files.archive_entries { path = path, limit = archives_mod.ROWS_MAX }
   if result.ok then
     local st = kiri.state()
-    st.archive = { path = path, format = result.value.format, entries = result.value.items, total = result.value.total }
+    st.archive = {
+      path = path,
+      format = result.value.format,
+      entries = result.value.items,
+      total = result.value.total,
+    }
     kiri.commit(st)
   end
   return result.ok
 end
 
 local function open_editor(path)
-  local text = kiri.value(kiri.files.read_text({ path = path }))
+  local text = kiri.value(kiri.files.read_text { path = path })
   if text then
     local st = kiri.state()
     st.editor = { path = path, text = text, dirty = false }
@@ -250,10 +228,8 @@ local function open_editor(path)
 end
 
 local function open_preview(path, as_text)
-  local preview = kiri.value(kiri.files.preview({ path = path, as_text = as_text }))
-  if not preview or preview.kind ~= "text" then
-    return false
-  end
+  local preview = kiri.value(kiri.files.preview { path = path, as_text = as_text })
+  if not preview or preview.kind ~= "text" then return false end
   local st = kiri.state()
   st.dialog = {
     kind = "preview",
@@ -268,9 +244,7 @@ end
 
 local function open_as(path, kind)
   if kind == "archive" then
-    if not open_archive(path) then
-      kiri.toast(t("not_archive", path_mod.basename(path)))
-    end
+    if not open_archive(path) then kiri.toast(t("not_archive", path_mod.basename(path))) end
   elseif kind == "text" then
     if not open_editor(path) and not open_preview(path, true) then
       kiri.toast(t("cannot_read", path_mod.basename(path)))
@@ -282,25 +256,21 @@ end
 
 local function open_file(entry, full)
   local name = entry.name
-  if kiri.value(kiri.files.can_install({ name = name })) then
+  if kiri.value(kiri.files.can_install { name = name }) then
     if kiri.files.install({ paths = { full } }).ok then
       kiri.open_extension("install")
       return
     end
   end
-  if entry.is_archive and open_archive(full) then
-    return
-  end
-  if browser_mod.may_be_text(entry) and (open_editor(full) or open_preview(full)) then
-    return
-  end
+  if entry.is_archive and open_archive(full) then return end
+  if browser_mod.may_be_text(entry) and (open_editor(full) or open_preview(full)) then return end
   open_elsewhere(full, name, false)
 end
 
 local function poll_job(job_id, done)
   kiri.spawn(function()
     while true do
-      local js = jobs_mod.from_result(kiri.files.job({ job = job_id }))
+      local js = jobs_mod.from_result(kiri.files.job { job = job_id })
       local st = kiri.state()
       st.job_id = job_id
       st.job_state = js
@@ -326,9 +296,7 @@ local function poll_job(job_id, done)
         break
       else
         kiri.commit(st)
-        if not kiri.sleep_ms(150) then
-          break
-        end
+        if not kiri.sleep_ms(150) then break end
       end
     end
   end)
@@ -355,9 +323,7 @@ local function init_async()
     st.hidden = loaded.hidden
     st.bookmarks = loaded.bookmarks
     st.recents = loaded.recents
-    if storages then
-      st.storages = storages
-    end
+    if storages then st.storages = storages end
     load_page(st, { refresh = true })
     kiri.commit(st)
   end)
@@ -365,55 +331,53 @@ end
 
 local function build_dialog(state)
   local d = state.dialog
-  if not d then
-    return nil
-  end
+  if not d then return nil end
   if d.kind == "new_folder" then
-    return ui.name_dialog({
+    return ui.name_dialog {
       id = "name_dlg",
       title = t("new_folder"),
       label = t("new_folder_name"),
       confirm_label = t("create"),
-    })
+    }
   elseif d.kind == "new_file" then
-    return ui.name_dialog({
+    return ui.name_dialog {
       id = "name_dlg",
       title = t("new_file"),
       label = t("new_file_name"),
       confirm_label = t("create"),
-    })
+    }
   elseif d.kind == "rename" then
-    return ui.name_dialog({
+    return ui.name_dialog {
       id = "name_dlg",
       title = t("rename"),
       label = t("new_name"),
       initial = d.initial or "",
       confirm_label = t("rename"),
-    })
+    }
   elseif d.kind == "compress" then
-    return ui.name_dialog({
+    return ui.name_dialog {
       id = "name_dlg",
       title = t("create_archive"),
       label = t("archive_name"),
       initial = "archive.zip",
       confirm_label = t("create"),
-    })
+    }
   elseif d.kind == "confirm_delete" then
-    return ui.confirm_dialog({
+    return ui.confirm_dialog {
       id = "del_dlg",
       title = t("delete_title", #(d.paths or {})),
       message = t("delete_message"),
       confirm_label = t("delete"),
-    })
+    }
   elseif d.kind == "preview" then
-    return ui.alert_dialog({
+    return ui.alert_dialog {
       id = "preview_dlg",
       title = d.title,
       message = t(d.truncated and "preview_start" or "preview_read_only"),
       confirm_label = t("done"),
       actions = { { id = "preview_open_with", label = t("open_with") } },
-      content = ui.text({ text = d.text, monospace = true, scrollable = true }),
-    })
+      content = ui.text { text = d.text, monospace = true, scrollable = true },
+    }
   end
   return nil
 end
@@ -428,28 +392,34 @@ local function build_top_bar(state, sel_count)
     if sel_count == 1 then
       local entry = browser_mod.entry_at(state, selected_paths(state)[1])
       if not (entry and entry.directory) then
-        actions[#actions + 1] = { id = "sel_open_with", label = t("open_with"), icon = "filled.open_in_new" }
-        actions[#actions + 1] = { id = "sel_open_as", label = t("open_as"), icon = "outlined.insert_drive_file" }
+        actions[#actions + 1] =
+          { id = "sel_open_with", label = t("open_with"), icon = "filled.open_in_new" }
+        actions[#actions + 1] =
+          { id = "sel_open_as", label = t("open_as"), icon = "outlined.insert_drive_file" }
       end
       if browser_mod.searching(state) then
-        actions[#actions + 1] = { id = "sel_show", label = t("show_in_folder"), icon = "outlined.folder_open" }
+        actions[#actions + 1] =
+          { id = "sel_show", label = t("show_in_folder"), icon = "outlined.folder_open" }
       end
-      actions[#actions + 1] = { id = "sel_rename", label = t("rename"), icon = "outlined.drive_file_rename_outline" }
+      actions[#actions + 1] =
+        { id = "sel_rename", label = t("rename"), icon = "outlined.drive_file_rename_outline" }
       actions[#actions + 1] = { id = "sel_props", label = t("properties"), icon = "outlined.info" }
     end
-    actions[#actions + 1] = { id = "sel_archive", label = t("compress"), icon = "outlined.folder_zip" }
+    actions[#actions + 1] =
+      { id = "sel_archive", label = t("compress"), icon = "outlined.folder_zip" }
     return nil,
-      ui.selection_top_bar({
+      ui.selection_top_bar {
         count = sel_count,
         total = state.page and state.page.total or sel_count,
         close_id = "sel_close",
         select_all_id = "sel_all",
         actions = actions,
-      })
+      }
   end
 
   local searching = browser_mod.searching(state)
-  local hidden_switch = { id = "show_hidden", label = t("show_hidden"), checked = state.hidden == "show" }
+  local hidden_switch =
+    { id = "show_hidden", label = t("show_hidden"), checked = state.hidden == "show" }
   -- What is found comes nearest first, as it is found.
   local display_menu = searching and { id = "sort_menu", switches = { hidden_switch } }
     or {
@@ -471,10 +441,8 @@ local function build_top_bar(state, sel_count)
   if state.truncated and state.page then
     subtitle = subtitle .. " · " .. t("first_files", state.page.total)
   end
-  if state.privileged == false then
-    subtitle = subtitle .. " · " .. t("local_access")
-  end
-  return ui.top_bar({
+  if state.privileged == false then subtitle = subtitle .. " · " .. t("local_access") end
+  return ui.top_bar {
     title = path_mod.basename(state.path),
     subtitle = subtitle,
     navigation = "drawer",
@@ -486,14 +454,12 @@ local function build_top_bar(state, sel_count)
     search_query = state.search_query,
     search_hint = t("search_hint"),
     display_menu = display_menu,
-  }),
+  },
     nil
 end
 
 local function build_fab_menu(state, sel_count)
-  if sel_count > 0 or browser_mod.searching(state) then
-    return nil
-  end
+  if sel_count > 0 or browser_mod.searching(state) then return nil end
   local items = {
     { id = "fab_new_folder", label = t("new_folder"), icon = "outlined.create_new_folder" },
     { id = "fab_new_file", label = t("new_file"), icon = "outlined.insert_drive_file" },
@@ -501,13 +467,13 @@ local function build_fab_menu(state, sel_count)
   if state.clipboard and state.clipboard.paths and #state.clipboard.paths > 0 then
     items[#items + 1] = { id = "fab_paste", label = t("paste"), icon = "outlined.content_paste" }
   end
-  return ui.fab_menu({
+  return ui.fab_menu {
     id = "fab_menu",
     label = t("create"),
     icon = "filled.add",
     expanded = state.fab_expanded == true,
     items = items,
-  })
+  }
 end
 
 return {
@@ -548,16 +514,12 @@ return {
 
   update = function(state, ev)
     if ev.type == "resume" then
-      if not browser_mod.searching(state) then
-        load_page(state, { refresh = true })
-      end
+      if not browser_mod.searching(state) then load_page(state, { refresh = true }) end
       return state
     end
 
     if ev.type == "window" then
-      if ev.id ~= browser_mod.list_id(state) then
-        return state
-      end
+      if ev.id ~= browser_mod.list_id(state) then return state end
       if not browser_mod.searching(state) then
         load_page(state, { offset = ev.offset })
       elseif state.search_id then
@@ -615,11 +577,17 @@ return {
           elseif d.kind == "new_file" then
             change(kiri.files.create_file, { path = target })
           elseif d.kind == "rename" and text ~= d.initial then
-            change(kiri.files.rename, { from = d.from, to = path_mod.join(path_mod.parent(d.from), text) })
+            change(
+              kiri.files.rename,
+              { from = d.from, to = path_mod.join(path_mod.parent(d.from), text) }
+            )
           elseif d.kind == "compress" then
             local archive = path_mod.join(state.path, path_mod.ensure_archive(text))
             local format = archives_mod.format_for_ext(archive)
-            start_job({ op = "archive", paths = d.paths, target = archive, format = format }, t("archive_created"))
+            start_job(
+              { op = "archive", paths = d.paths, target = archive, format = format },
+              t("archive_created")
+            )
           end
         end
       end
@@ -638,15 +606,11 @@ return {
         load_page(state, { refresh = true })
       elseif id == "back" then
         local previous = table.remove(state.trail)
-        if previous then
-          show_folder(state, previous)
-        end
+        if previous then show_folder(state, previous) end
       elseif id == "bookmark_here" then
         local bookmarks, added = prefs_mod.toggle_bookmark(state.bookmarks, state.path)
         state.bookmarks = bookmarks
-        if not added then
-          kiri.toast(t("bookmark_full"))
-        end
+        if not added then kiri.toast(t("bookmark_full")) end
       elseif id:sub(1, 11) == "unbookmark:" then
         state.bookmarks = prefs_mod.toggle_bookmark(state.bookmarks, id:sub(12))
       elseif id:sub(1, 6) == "crumb:" then
@@ -658,11 +622,11 @@ return {
       elseif id == "fab_new_file" then
         state.dialog = { kind = "new_file" }
       elseif id == "fab_paste" and state.clipboard then
-        start_job({
+        start_job {
           op = state.clipboard.mode == "cut" and "move" or "copy",
           paths = state.clipboard.paths,
           target = state.path,
-        })
+        }
       elseif id == "sel_close" then
         state.selected = {}
       elseif id == "sel_all" then
@@ -672,11 +636,11 @@ return {
           local path, search = state.path, state.search_id
           local args = browser_mod.view_args(state)
           kiri.spawn(function()
-            local page = kiri.value(search and kiri.files.found_paths({ search = search }) or kiri.files.names(args))
+            local page = kiri.value(
+              search and kiri.files.found_paths { search = search } or kiri.files.names(args)
+            )
             local st = kiri.state()
-            if not page or st.path ~= path or st.search_id ~= search then
-              return
-            end
+            if not page or st.path ~= path or st.search_id ~= search then return end
             st.selected = {}
             for _, item in ipairs(page.items) do
               st.selected[search and item or path_mod.join(path, item)] = true
@@ -747,7 +711,7 @@ return {
         if full then
           state.selected = {}
           kiri.spawn(function()
-            local result = kiri.files.stat({ path = full })
+            local result = kiri.files.stat { path = full }
             if result.ok then
               local st = kiri.state()
               st.properties = {
@@ -776,19 +740,20 @@ return {
         local archive_path = state.archive.path
         local target_dir = path_mod.parent(archive_path)
         state.archive = nil
-        start_job({ op = "extract", path = archive_path, target = target_dir }, t("archive_extracted"))
+        start_job(
+          { op = "extract", path = archive_path, target = target_dir },
+          t("archive_extracted")
+        )
       elseif id == "archive_sheet:dismiss" then
         state.archive = nil
       elseif id == "editor_save" and state.editor then
         local ed_path = state.editor.path
         local ed_text = state.editor.text or ""
         kiri.spawn(function()
-          local result = kiri.files.write_text({ path = ed_path, text = ed_text })
+          local result = kiri.files.write_text { path = ed_path, text = ed_text }
           local st = kiri.state()
           if result.ok then
-            if st.editor and st.editor.path == ed_path then
-              st.editor.dirty = false
-            end
+            if st.editor and st.editor.path == ed_path then st.editor.dirty = false end
             kiri.toast(t("editor_saved"))
             kiri.commit(st)
             reload()
@@ -805,23 +770,21 @@ return {
         local scope = state.conflict_apply_all and "apply_all" or "this_item"
         local job_id = state.job_id
         kiri.spawn(function()
-          kiri.files.resolve({ job = job_id, action = action, scope = scope })
+          kiri.files.resolve { job = job_id, action = action, scope = scope }
         end)
       elseif id == "conflict_sheet:dismiss" and state.job_id then
         local job_id = state.job_id
         kiri.spawn(function()
-          kiri.files.resolve({ job = job_id, action = "skip", scope = "this_item" })
+          kiri.files.resolve { job = job_id, action = "skip", scope = "this_item" }
         end)
       elseif id == "sel_delete" then
         local paths = selected_paths(state)
-        if #paths > 0 then
-          state.dialog = { kind = "confirm_delete", paths = paths }
-        end
+        if #paths > 0 then state.dialog = { kind = "confirm_delete", paths = paths } end
       elseif id == "del_dlg:confirm" and state.dialog and state.dialog.paths then
         local paths = state.dialog.paths
         state.dialog = nil
         state.selected = {}
-        start_job({ op = "delete", paths = paths })
+        start_job { op = "delete", paths = paths }
       elseif id == "job_err_dlg:dismiss" or id == "job_err_dlg:confirm" then
         state.job_state = jobs_mod.idle()
       elseif
@@ -834,7 +797,7 @@ return {
       elseif id == "job_dlg:cancel" and state.job_id then
         local job_id = state.job_id
         kiri.spawn(function()
-          kiri.files.cancel({ job = job_id })
+          kiri.files.cancel { job = job_id }
         end)
       elseif id:sub(1, 5) == "item:" then
         local full = id:sub(6)
@@ -876,15 +839,15 @@ return {
       sheet = properties_mod.render_sheet(state.properties)
     end
 
-    return ui.screen({
+    return ui.screen {
       top_bar = top_bar,
       selection_top_bar = sel_top_bar,
-      breadcrumbs = ui.breadcrumbs({ items = path_mod.breadcrumbs(state.path) }),
+      breadcrumbs = ui.breadcrumbs { items = path_mod.breadcrumbs(state.path) },
       body = browser_mod.render_body(state, sel_count),
       fab_menu = build_fab_menu(state, sel_count),
       drawer = storage_mod.build_drawer(state),
       dialog = dialog,
       sheet = sheet,
-    })
+    }
   end,
 }

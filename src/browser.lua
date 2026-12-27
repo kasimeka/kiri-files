@@ -37,7 +37,10 @@ end
 
 -- One list, and one scroll position, per folder and way of showing it.
 function M.list_id(state)
-  return table.concat({ state.path, state.sort_key, state.sort_order, state.hidden, state.search_query }, "\n")
+  return table.concat(
+    { state.path, state.sort_key, state.sort_order, state.hidden, state.search_query },
+    "\n"
+  )
 end
 
 function M.searching(state)
@@ -51,9 +54,7 @@ end
 
 function M.entry_at(state, path)
   for _, e in ipairs(state.page and state.page.entries or {}) do
-    if M.path_of(state, e) == path then
-      return e
-    end
+    if M.path_of(state, e) == path then return e end
   end
   return nil
 end
@@ -80,23 +81,25 @@ end
 
 function M.render_body(state, sel_count)
   if state.failure then
-    return ui.error_card({ message = state.failure, action_id = "refresh", action_label = t("try_again") })
+    return ui.error_card {
+      message = state.failure,
+      action_id = "refresh",
+      action_label = t("try_again"),
+    }
   end
 
   local page = state.page
-  if not page then
-    return ui.loading({})
-  end
+  if not page then return ui.loading {} end
 
   if page.total == 0 then
-    return ui.empty({ text = t(M.searching(state) and "no_matches" or "empty_folder") })
+    return ui.empty { text = t(M.searching(state) and "no_matches" or "empty_folder") }
   end
 
   local rows = {}
   for i, e in ipairs(page.entries) do
     local path = M.path_of(state, e)
     local selected = state.selected[path] == true
-    rows[i] = ui.list_item({
+    rows[i] = ui.list_item {
       id = "item:" .. path,
       headline = e.name,
       supporting = entry_subtitle(state, e),
@@ -106,15 +109,15 @@ function M.render_body(state, sel_count)
       selected = selected,
       checkbox_checked = sel_count > 0 and selected or nil,
       on_long_click_id = "item:" .. path,
-    })
+    }
   end
 
-  return ui.paged_list({
+  return ui.paged_list {
     id = M.list_id(state),
     total = page.total,
     offset = page.offset,
     items = rows,
-  })
+  }
 end
 
 return M

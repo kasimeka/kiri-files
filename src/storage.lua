@@ -80,12 +80,12 @@ function M.build_drawer(state)
     sections[#sections + 1] = { title = t("recent"), items = rec_items }
   end
 
-  return kiri.ui.drawer({
+  return kiri.ui.drawer {
     id = "nav_drawer",
     open = state.drawer_open == true,
     title = t("files"),
     sections = sections,
-  })
+  }
 end
 
 return M

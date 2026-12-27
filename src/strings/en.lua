@@ -8,7 +8,10 @@ return {
   archive_extracted = "Extracted",
   archive_format = "Format",
   archive_name = "Archive name",
-  archive_showing = { one = "Showing the first of {2} entries.", other = "Showing first {1} of {2} entries." },
+  archive_showing = {
+    one = "Showing the first of {2} entries.",
+    other = "Showing first {1} of {2} entries.",
+  },
   ascending = "Ascending",
   bookmark_add = "Bookmark {1}",
   bookmark_full = "There is no room for another bookmark",
