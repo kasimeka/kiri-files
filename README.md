@@ -1,4 +1,4 @@
-# kirizuku-files
+# kiri-files
 
 The file manager of [Kirizuku](https://github.com/kasimeka/kirizuku), as a sandboxed **Lua 5.4.9** extension. It browses, searches and manages your files, `Android/data` and `Android/obb` included, through the public [extension API](https://github.com/kasimeka/kirizuku/blob/main/docs/lua-extensions.md) and nothing else.
 
