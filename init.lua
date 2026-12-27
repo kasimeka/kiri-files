@@ -1,15 +1,15 @@
 local ui = kiri.ui
-local path_mod = require("path")
-local prefs_mod = require("prefs")
-local storage_mod = require("storage")
-local browser_mod = require("browser")
-local jobs_mod = require("jobs")
-local conflicts_mod = require("conflicts")
-local properties_mod = require("properties")
-local archives_mod = require("archives")
-local open_as_mod = require("open_as")
-local editor_mod = require("editor")
-local t = require("strings")
+local path_mod = require("src.path")
+local prefs_mod = require("src.prefs")
+local storage_mod = require("src.storage")
+local browser_mod = require("src.browser")
+local jobs_mod = require("src.jobs")
+local conflicts_mod = require("src.conflicts")
+local properties_mod = require("src.properties")
+local archives_mod = require("src.archives")
+local open_as_mod = require("src.open_as")
+local editor_mod = require("src.editor")
+local t = require("src.strings")
 
 -- Folders that Back returns to, newest last.
 local TRAIL_MAX = 64

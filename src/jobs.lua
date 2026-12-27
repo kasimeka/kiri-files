@@ -1,5 +1,5 @@
 local ui = kiri.ui
-local t = require("strings")
+local t = require("src.strings")
 
 local M = {}
 

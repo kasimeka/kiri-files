@@ -1,6 +1,6 @@
-local path_mod = require("path")
-local prefs_mod = require("prefs")
-local t = require("strings")
+local path_mod = require("src.path")
+local prefs_mod = require("src.prefs")
+local t = require("src.strings")
 
 local M = {}
 

@@ -1,4 +1,4 @@
-local path_mod = require("path")
+local path_mod = require("src.path")
 
 local M = {}
 

@@ -7,7 +7,7 @@ Kirizuku 2.3.0 and newer have it built in. New versions arrive by themselves, or
 ## Structure
 
 - `manifest.lua` — what Kirizuku reads about the extension, here and in the package.
-- `init.lua` and its helpers, and the texts in `strings/` (English and simplified Chinese).
+- `init.lua` — the screens; the rest of the code is in `src/`, with the texts in `src/strings/` (English and simplified Chinese).
 - `test.lua` — stays out of the package.
 - `scripts/build-zip.sh` — packages the extension into `dist/files.kiri`, a zip.
 

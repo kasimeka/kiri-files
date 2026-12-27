@@ -1,6 +1,6 @@
 local ui = kiri.ui
-local path_mod = require("path")
-local t = require("strings")
+local path_mod = require("src.path")
+local t = require("src.strings")
 
 local M = {}
 

@@ -1,10 +1,10 @@
-local path_mod = require("path")
-local prefs_mod = require("prefs")
-local jobs_mod = require("jobs")
-local properties_mod = require("properties")
-local archives_mod = require("archives")
-local conflicts_mod = require("conflicts")
-local editor_mod = require("editor")
+local path_mod = require("src.path")
+local prefs_mod = require("src.prefs")
+local jobs_mod = require("src.jobs")
+local properties_mod = require("src.properties")
+local archives_mod = require("src.archives")
+local conflicts_mod = require("src.conflicts")
+local editor_mod = require("src.editor")
 local ext = require("init")
 
 local RUNNING = { state = "running", op = "copy", done_count = 0, total_count = 2, bytes_done = 0, current_name = "a" }

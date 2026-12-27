@@ -10,5 +10,5 @@ if [[ "${GITHUB_REF_TYPE:-}" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; the
 fi
 rm -rf dist
 mkdir -p dist
-zip -X -q dist/files.kiri ./*.lua strings/*.lua -x test.lua
+zip -X -q -r dist/files.kiri manifest.lua init.lua src -i "*.lua"
 unzip -l dist/files.kiri
