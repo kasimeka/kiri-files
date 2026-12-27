@@ -1,7 +1,7 @@
 return {
   id = "files",
   name = "Files",
-  version = "2.2.0",
+  version = "2.3.0",
   description = "Browse and manage your files, Android/data and Android/obb included",
   translations = {
     ["zh-Hans"] = {

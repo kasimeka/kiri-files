@@ -80,12 +80,6 @@ function M.build_drawer(state)
     sections[#sections + 1] = { title = t("recent"), items = rec_items }
   end
 
-  if state.app_state == "absent" then
-    sections[#sections + 1] = {
-      items = { { id = "add_app", label = t("add_app"), icon = "filled.add" } },
-    }
-  end
-
   return kiri.ui.drawer({
     id = "nav_drawer",
     open = state.drawer_open == true,

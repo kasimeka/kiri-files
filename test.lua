@@ -20,9 +20,7 @@ local function with_folders(t, fn, names, overrides)
     entries[i] = { name = name, directory = name == "Docs", mime = name:match("png$") and "image/png" or "text/plain" }
   end
   t.with_host(function(namespace, name, args)
-    if namespace == "app" then
-      return { state = "installed" }
-    elseif namespace ~= "files" then
+    if namespace ~= "files" then
       return nil
     elseif overrides and overrides[name] then
       return overrides[name](args)
@@ -156,9 +154,6 @@ return {
     t.eq(properties_mod.octal_of(mode), "0744")
     mode = properties_mod.toggle_bit(mode, "ox")
     t.eq(properties_mod.octal_of(mode), "0644")
-    t.eq(archives_mod.format_for_ext("logs.tar.gz"), "tar_gz")
-    t.eq(archives_mod.format_for_ext("logs.tar"), "tar")
-    t.eq(archives_mod.format_for_ext("logs.zip"), "zip")
   end,
 
   ["a folder shows its page as plain rows with no card around any"] = function(t)
@@ -365,6 +360,60 @@ return {
     end)
   end,
 
+  ["any file opens as the kind the user says it is"] = function(t)
+    local function open_as(host, kind)
+      host.send(ext, { type = "long_click", id = "item:/sdcard/game.apk" })
+      host.send(ext, { type = "click", id = "sel_open_as" })
+      t.eq(host.view(ext).sheet.id, "open_as_sheet")
+      host.send(ext, { type = "click", id = "open_as:" .. kind })
+      t.eq(host.get_state().open_as, nil)
+    end
+    with_folders(t, function(host, calls)
+      open_as(host, "archive")
+      t.eq(host.get_state().archive.path, "/sdcard/game.apk")
+      t.eq(host.view(ext).sheet.id, "archive_sheet")
+      host.send(ext, { type = "click", id = "archive_sheet:dismiss" })
+
+      open_as(host, "text")
+      t.eq(host.get_state().dialog.text, "PK")
+
+      open_as(host, "video")
+      t.deep_eq(
+        calls.open_with[1],
+        { path = "/sdcard/game.apk", name = "game.apk", chooser = true, mime_type = "video/*" }
+      )
+    end, { "game.apk" }, {
+      archive_entries = function()
+        return { format = "zip", offset = 0, total = 1, items = { { path = "a", directory = false, size = 1 } } }
+      end,
+      read_text = function()
+        return t.fail("unsupported")
+      end,
+      preview = function(args)
+        return args.as_text and { kind = "text", text = "PK", truncated = false } or { kind = "binary" }
+      end,
+    })
+  end,
+
+  ["what is no archive says so"] = function(t)
+    with_folders(
+      t,
+      function(host)
+        host.send(ext, { type = "long_click", id = "item:/sdcard/notes.txt" })
+        host.send(ext, { type = "click", id = "sel_open_as" })
+        host.send(ext, { type = "click", id = "open_as:archive" })
+        t.eq(host.toasts[1], "notes.txt is not an archive")
+        t.eq(host.get_state().archive, nil)
+      end,
+      nil,
+      {
+        archive_entries = function()
+          return t.fail("unsupported")
+        end,
+      }
+    )
+  end,
+
   ["a folder that cannot be read says why and offers another try"] = function(t)
     t.with_host(function(_, method)
       if method == "list" then
@@ -459,6 +508,7 @@ return {
 
     local ar = archives_mod.render_sheet({
       path = "/sdcard/a.zip",
+      format = "zip",
       total = 1,
       entries = { { path = "hello.txt", directory = false, size = 5 } },
     })

@@ -7,6 +7,7 @@ local jobs_mod = require("jobs")
 local conflicts_mod = require("conflicts")
 local properties_mod = require("properties")
 local archives_mod = require("archives")
+local open_as_mod = require("open_as")
 local editor_mod = require("editor")
 local t = require("strings")
 
@@ -219,10 +220,63 @@ local function change(run, args, done)
   end)
 end
 
-local function open_elsewhere(path, name, chooser)
-  local result = kiri.files.open_with({ path = path, name = name, chooser = chooser })
+local function open_elsewhere(path, name, chooser, mime_type)
+  local result = kiri.files.open_with({ path = path, name = name, chooser = chooser, mime_type = mime_type })
   if not result.ok then
     kiri.toast(result.error.code == "unsupported" and t("no_app", name) or result.error.message)
+  end
+end
+
+-- The rest of these open a file here and answer whether they could.
+
+local function open_archive(path)
+  local result = kiri.files.archive_entries({ path = path, limit = archives_mod.ROWS_MAX })
+  if result.ok then
+    local st = kiri.state()
+    st.archive = { path = path, format = result.value.format, entries = result.value.items, total = result.value.total }
+    kiri.commit(st)
+  end
+  return result.ok
+end
+
+local function open_editor(path)
+  local text = kiri.value(kiri.files.read_text({ path = path }))
+  if text then
+    local st = kiri.state()
+    st.editor = { path = path, text = text, dirty = false }
+    kiri.commit(st)
+  end
+  return text ~= nil
+end
+
+local function open_preview(path, as_text)
+  local preview = kiri.value(kiri.files.preview({ path = path, as_text = as_text }))
+  if not preview or preview.kind ~= "text" then
+    return false
+  end
+  local st = kiri.state()
+  st.dialog = {
+    kind = "preview",
+    title = path_mod.basename(path),
+    path = path,
+    text = preview.text,
+    truncated = preview.truncated,
+  }
+  kiri.commit(st)
+  return true
+end
+
+local function open_as(path, kind)
+  if kind == "archive" then
+    if not open_archive(path) then
+      kiri.toast(t("not_archive", path_mod.basename(path)))
+    end
+  elseif kind == "text" then
+    if not open_editor(path) and not open_preview(path, true) then
+      kiri.toast(t("cannot_read", path_mod.basename(path)))
+    end
+  else
+    open_elsewhere(path, path_mod.basename(path), true, open_as_mod.MIME_TYPES[kind])
   end
 end
 
@@ -234,30 +288,11 @@ local function open_file(entry, full)
       return
     end
   end
-  if entry.is_archive then
-    local page = kiri.value(kiri.files.archive_entries({ path = full, limit = archives_mod.ROWS_MAX }))
-    if page then
-      local st = kiri.state()
-      st.archive = { path = full, entries = page.items, total = page.total }
-      kiri.commit(st)
-      return
-    end
+  if entry.is_archive and open_archive(full) then
+    return
   end
-  if browser_mod.may_be_text(entry) then
-    local text = kiri.value(kiri.files.read_text({ path = full }))
-    if text then
-      local st = kiri.state()
-      st.editor = { path = full, text = text, dirty = false }
-      kiri.commit(st)
-      return
-    end
-    local preview = kiri.value(kiri.files.preview({ path = full }))
-    if preview and preview.kind == "text" then
-      local st = kiri.state()
-      st.dialog = { kind = "preview", title = name, path = full, text = preview.text, truncated = preview.truncated }
-      kiri.commit(st)
-      return
-    end
+  if browser_mod.may_be_text(entry) and (open_editor(full) or open_preview(full)) then
+    return
   end
   open_elsewhere(full, name, false)
 end
@@ -310,20 +345,6 @@ local function start_job(request, done)
   end)
 end
 
-local function add_app()
-  kiri.spawn(function()
-    local result = kiri.app.add()
-    if not result.ok then
-      kiri.toast(result.error.message)
-      return
-    end
-    local st = kiri.state()
-    st.app_state = "installed"
-    kiri.commit(st)
-    kiri.toast(t("app_added"))
-  end)
-end
-
 local function init_async()
   kiri.spawn(function()
     local loaded = prefs_mod.load()
@@ -334,7 +355,6 @@ local function init_async()
     st.hidden = loaded.hidden
     st.bookmarks = loaded.bookmarks
     st.recents = loaded.recents
-    st.app_state = kiri.value(kiri.app.status(), { state = "installed" }).state
     if storages then
       st.storages = storages
     end
@@ -409,6 +429,7 @@ local function build_top_bar(state, sel_count)
       local entry = browser_mod.entry_at(state, selected_paths(state)[1])
       if not (entry and entry.directory) then
         actions[#actions + 1] = { id = "sel_open_with", label = t("open_with"), icon = "filled.open_in_new" }
+        actions[#actions + 1] = { id = "sel_open_as", label = t("open_as"), icon = "outlined.insert_drive_file" }
       end
       if browser_mod.searching(state) then
         actions[#actions + 1] = { id = "sel_show", label = t("show_in_folder"), icon = "outlined.folder_open" }
@@ -505,8 +526,6 @@ return {
       bookmarks = {},
       recents = {},
       drawer_open = false,
-      -- Until the host has said otherwise there is nothing to offer.
-      app_state = "installed",
       fab_expanded = false,
       sort_key = "name",
       sort_order = "asc",
@@ -519,6 +538,7 @@ return {
       dialog = nil,
       properties = nil,
       archive = nil,
+      open_as = nil,
       editor = nil,
       job_id = nil,
       job_state = jobs_mod.idle(),
@@ -629,8 +649,6 @@ return {
         end
       elseif id:sub(1, 11) == "unbookmark:" then
         state.bookmarks = prefs_mod.toggle_bookmark(state.bookmarks, id:sub(12))
-      elseif id == "add_app" then
-        add_app()
       elseif id:sub(1, 6) == "crumb:" then
         navigate_to(state, id:sub(7))
       elseif id:sub(1, 4) == "nav:" then
@@ -707,6 +725,17 @@ return {
             open_elsewhere(full, path_mod.basename(full), true)
           end)
         end
+      elseif id == "sel_open_as" then
+        state.open_as = selected_paths(state)[1]
+        state.selected = {}
+      elseif id == "open_as_sheet:dismiss" then
+        state.open_as = nil
+      elseif id:sub(1, 8) == "open_as:" and state.open_as then
+        local path, kind = state.open_as, id:sub(9)
+        state.open_as = nil
+        kiri.spawn(function()
+          open_as(path, kind)
+        end)
       elseif id == "preview_open_with" and state.dialog then
         local path, name = state.dialog.path, state.dialog.title
         state.dialog = nil
@@ -841,6 +870,8 @@ return {
       sheet = editor_mod.render_sheet(state.editor)
     elseif state.archive then
       sheet = archives_mod.render_sheet(state.archive)
+    elseif state.open_as then
+      sheet = open_as_mod.render_sheet(state.open_as)
     elseif state.properties then
       sheet = properties_mod.render_sheet(state.properties)
     end

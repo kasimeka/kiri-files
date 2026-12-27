@@ -6,6 +6,8 @@ local M = {}
 
 M.ROWS_MAX = 200
 
+local FORMAT_NAMES = { zip = "ZIP", apks = "APKS", xapk = "XAPK", tar = "TAR", tar_gz = "TAR.GZ" }
+
 function M.format_for_ext(name)
   local lower = (name or ""):lower()
   if lower:sub(-7) == ".tar.gz" or lower:sub(-4) == ".tgz" then
@@ -16,12 +18,17 @@ function M.format_for_ext(name)
   return "zip"
 end
 
+-- Kirizuku 2.3 does not say the format.
+local function with_format(format, count)
+  return format and FORMAT_NAMES[format] .. " · " .. count or count
+end
+
 function M.render_sheet(archive)
   local rows = {
     ui.list_item({ headline = t("archive"), supporting = archive.path }),
     ui.list_item({
       headline = t("archive_format"),
-      supporting = M.format_for_ext(archive.path):upper() .. " · " .. t("archive_entries", archive.total),
+      supporting = with_format(archive.format, t("archive_entries", archive.total)),
     }),
     ui.button({ id = "archive_extract", label = t("archive_extract") }),
     ui.section_header({ text = t("archive_contents") }),
