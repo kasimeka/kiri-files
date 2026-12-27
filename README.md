@@ -9,7 +9,7 @@ Kirizuku 2.3.0 and newer have it built in. New versions arrive by themselves, or
 - `manifest.lua` — what Kirizuku reads about the extension, here and in the package.
 - `init.lua` — the screens; the rest of the code is in `src/`, with the texts in `src/strings/` (English and simplified Chinese).
 - `test.lua` — stays out of the package.
-- `scripts/build-zip.sh` — packages the extension into `dist/files.kiri`, a zip.
+- `scripts/build-zip.sh` — packages the extension into `dist/files.zip`.
 
 `test.lua` runs in the real Lua VM, as part of Kirizuku's own tests: put `files.useLocal=true` and `files.dir=<this folder>` in Kirizuku's `local.properties`, then run `./gradlew :manager:testDebugUnitTest --tests '*AllExtensionsLuaTest*'`.
 
