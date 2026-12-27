@@ -18,7 +18,7 @@ function M.format_for_ext(name)
   return "zip"
 end
 
--- Kirizuku 2.3 does not say the format.
+-- kirizuku 2.3 does not say the format.
 local function with_format(format, count)
   return format and FORMAT_NAMES[format] .. " · " .. count or count
 end
