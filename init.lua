@@ -16,8 +16,8 @@ local viewer_mod = require("src.viewer")
 -- Folders that Back returns to, newest last.
 local TRAIL_MAX = 64
 
--- A search waits for the typing to pause, and then shows this often what it has found.
-local SEARCH_TYPING_MS = 300
+-- What the screen shows is asked for under this name, so that a newer request ends the older one.
+local SHOWN = "shown"
 
 local function count_sel(sel)
   local n = 0
@@ -37,13 +37,12 @@ local function selected_paths(state)
 end
 
 -- Shows what search `id` finds until it is over or something else is to be shown.
-local function follow_search(seq, id)
+local function follow_search(id)
   local function shown_page()
     return { search = id, offset = kiri.state().search_offset, limit = browser_mod.PAGE_ROWS }
   end
   for result in kiri.follow(kiri.files.found, shown_page) do
     local st = kiri.state()
-    if st.load_seq ~= seq then return end
     local running = result.ok and result.value.state == "running"
     st.refreshing = running
     st.failure = not result.ok and result.error.message
@@ -62,22 +61,16 @@ local function follow_search(seq, id)
 end
 
 ---@param state table
----@param wait_ms integer
-local function start_search(state, wait_ms)
-  state.load_seq = state.load_seq + 1
+local function start_search(state)
   state.refreshing = true
-  local seq = state.load_seq
-  kiri.spawn(function()
-    if wait_ms > 0 then kiri.sleep_ms(wait_ms) end
+  kiri.latest(SHOWN, function()
     local st = kiri.state()
-    if st.load_seq ~= seq then return end
     local result = kiri.files.search {
       path = st.path,
       query = st.search_query,
       show_hidden = st.hidden == "show",
     }
     st = kiri.state()
-    if st.load_seq ~= seq then return end
     if not result.ok then
       st.refreshing = false
       st.page = nil
@@ -89,7 +82,7 @@ local function start_search(state, wait_ms)
     st.search_offset = 0
     st.truncated = false
     kiri.commit(st)
-    follow_search(seq, st.search_id)
+    follow_search(st.search_id)
   end)
 end
 
@@ -105,18 +98,15 @@ end
 ---@param state table
 ---@param opts { offset?: integer, refresh?: boolean, push_recent?: boolean }
 local function load_page(state, opts)
-  -- Only the newest request is answered, so a reading of the folder that it overtakes becomes its own.
+  -- This ends the request before it, so a reading of the folder that it overtakes becomes its own.
   local refresh = opts.refresh == true or state.refreshing == true
   state.refreshing = refresh
-  state.load_seq = state.load_seq + 1
-  local seq = state.load_seq
   local args =
     browser_mod.page_args(state, opts.offset or (state.page and state.page.offset) or 0, refresh)
-  kiri.spawn(function()
+  kiri.latest(SHOWN, function()
     local status = refresh and kiri.value(kiri.files.status()) or nil
     local result = kiri.files.list(args)
     local st = kiri.state()
-    if st.load_seq ~= seq then return end
     st.refreshing = false
     if status then st.privileged = status.access == "privileged" end
     if result.ok then
@@ -137,7 +127,7 @@ end
 local function reload()
   local state = kiri.state()
   if browser_mod.searching(state) then
-    start_search(state, 0)
+    start_search(state)
   else
     load_page(state, { refresh = true })
   end
@@ -148,7 +138,7 @@ local function change_search(state, query)
   if query:match("%S") then
     if not browser_mod.searching(state) then state.page = nil end
     state.search_query = query
-    start_search(state, SEARCH_TYPING_MS)
+    start_search(state)
   else
     stop_search(state)
     state.search_query = ""
@@ -268,7 +258,7 @@ local function open_file(entry, full)
   if open_viewer(full) then return end
   if kiri.value(kiri.files.can_install { name = name }) then
     if kiri.files.install({ paths = { full } }).ok then
-      kiri.open_extension("install")
+      kiri.open_extension("app-manager")
       return
     end
   end
@@ -506,7 +496,6 @@ return {
       trail = {},
       privileged = true,
       page = nil,
-      load_seq = 0,
       refreshing = false,
       truncated = false,
       failure = nil,
@@ -548,11 +537,10 @@ return {
       if not browser_mod.searching(state) then
         load_page(state, { offset = ev.offset })
       elseif state.search_id then
-        state.load_seq = state.load_seq + 1
         state.search_offset = ev.offset
-        local seq, id = state.load_seq, state.search_id
-        kiri.spawn(function()
-          follow_search(seq, id)
+        local id = state.search_id
+        kiri.latest(SHOWN, function()
+          follow_search(id)
         end)
       end
       return state
@@ -576,7 +564,7 @@ return {
       elseif ev.id == "show_hidden" then
         state.hidden = (ev.value == true) and "show" or "hide"
         if browser_mod.searching(state) then
-          start_search(state, 0)
+          start_search(state)
         else
           load_page(state, { offset = 0 })
         end

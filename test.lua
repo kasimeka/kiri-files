@@ -105,6 +105,28 @@ local function with_saving(t, received, fn)
   end)
 end
 
+-- Taps a package, on a phone whose App manager can or cannot install it.
+local function with_package(t, can_install, fn)
+  with_folders(
+    t,
+    function(host, calls)
+      host.send(ext, { type = "click", id = "item:/sdcard/app.apk" })
+      fn(host, calls)
+    end,
+    nil,
+    {
+      can_install = function()
+        return can_install
+      end,
+      list = function(args)
+        local package =
+          { name = "app.apk", kind = "package", mime = "application/vnd.android.package-archive" }
+        return { offset = args.offset, total = 1, items = { package }, truncated = false }
+      end,
+    }
+  )
+end
+
 -- The drawer's items by id, whichever section they are in.
 local function drawer_items(host)
   local items = {}
@@ -281,9 +303,6 @@ return {
       end,
     }
     with_folders(t, function(host)
-      kiri.sleep_ms = function()
-        return true
-      end
       host.send(ext, { type = "change", id = host.view(ext).top_bar.search_id, value = "note" })
       t.deep_eq(asked.search, { path = "/sdcard", query = "note", show_hidden = false })
       t.eq(#asked, 3)
@@ -588,6 +607,21 @@ return {
         end,
       }
     )
+  end,
+
+  ["a package opens in App manager's installer"] = function(t)
+    with_package(t, true, function(host, calls)
+      t.eq(calls.install.paths[1], "/sdcard/app.apk")
+      t.eq(host.opened[1], "app-manager")
+    end)
+  end,
+
+  ["a package opens as any other file does without App manager"] = function(t)
+    with_package(t, false, function(host, calls)
+      t.eq(calls.install, nil)
+      t.eq(#host.opened, 0)
+      t.eq(calls.open_with[1].path, "/sdcard/app.apk")
+    end)
   end,
 
   ["a file from another app is saved in the folder shown, under the name typed"] = function(t)

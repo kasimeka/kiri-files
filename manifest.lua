@@ -1,7 +1,7 @@
 return {
   id = "files",
   name = "Files",
-  version = "2.5.0",
+  version = "2.6.0",
   repo = "kasimeka/kiri-files",
   description = "Browse and manage your files, Android/data and Android/obb included",
   translations = {
@@ -11,7 +11,7 @@ return {
     },
   },
   icon = "outlined.folder_open",
-  api = 5,
+  api = 6,
   min_sdk = 24,
   entry = "init.lua",
   app = {
