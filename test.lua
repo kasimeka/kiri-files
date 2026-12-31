@@ -477,6 +477,48 @@ return {
     )
   end,
 
+  ["closing the editor asks before it throws away what was typed"] = function(t)
+    with_folders(t, function(host)
+      local function close()
+        host.send(ext, { type = "click", id = "editor_sheet:dismiss" })
+      end
+      host.send(ext, { type = "click", id = "item:/sdcard/notes.txt" })
+      close()
+      t.eq(host.view(ext).dialog, nil)
+      t.eq(host.view(ext).sheet, nil)
+
+      host.send(ext, { type = "click", id = "item:/sdcard/notes.txt" })
+      host.send(ext, { type = "change", id = "editor_text", value = "mine" })
+      close()
+      local screen = host.view(ext)
+      t.eq(screen.dialog and screen.dialog.title, "Discard changes?")
+      -- The sheet that was swiped away comes back only as a new one.
+      t.eq(screen.sheet, nil)
+      host.send(ext, { type = "click", id = "discard_dlg:dismiss" })
+      t.eq(host.view(ext).dialog, nil)
+      t.eq(host.view(ext).sheet.id, "editor_sheet")
+      t.eq(host.get_state().editor.text, "mine")
+
+      close()
+      host.send(ext, { type = "click", id = "discard_dlg:confirm" })
+      t.eq(host.view(ext).dialog, nil)
+      t.eq(host.view(ext).sheet, nil)
+    end)
+  end,
+
+  ["an editor closed while its save runs closes once that is done"] = function(t)
+    local wait, go_on = hold()
+    with_folders(t, function(host)
+      host.send(ext, { type = "click", id = "item:/sdcard/notes.txt" })
+      host.send(ext, { type = "change", id = "editor_text", value = "mine" })
+      host.send(ext, { type = "click", id = "editor_save" })
+      host.send(ext, { type = "click", id = "editor_sheet:dismiss" })
+      go_on()
+      t.eq(host.view(ext).dialog, nil)
+      t.eq(host.view(ext).sheet, nil)
+    end, nil, { write_text = wait })
+  end,
+
   ["a text file can be handed to an app the user picks"] = function(t)
     with_folders(t, function(host, calls)
       host.send(ext, { type = "long_click", id = "item:/sdcard/notes.txt" })

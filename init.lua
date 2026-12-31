@@ -390,6 +390,13 @@ local function build_dialog(state)
       message = t("delete_message"),
       confirm_label = t("delete"),
     }
+  elseif d.kind == "discard" then
+    return ui.confirm_dialog {
+      id = "discard_dlg",
+      title = t("discard_title"),
+      message = t("discard_message", d.name),
+      confirm_label = t("discard"),
+    }
   elseif d.kind == "preview" then
     return ui.alert_dialog {
       id = "preview_dlg",
@@ -801,6 +808,10 @@ return {
           if result.ok then
             if st.editor and st.editor.path == ed_path then
               st.editor.dirty = st.editor.text ~= ed_text
+              if not st.editor.dirty and st.dialog and st.dialog.kind == "discard" then
+                st.dialog = nil
+                st.editor = nil
+              end
             end
             kiri.toast(t("editor_saved"))
             kiri.commit(st)
@@ -809,7 +820,14 @@ return {
             kiri.toast(result.error.message)
           end
         end)
-      elseif id == "editor_sheet:dismiss" then
+      elseif id == "editor_sheet:dismiss" and state.editor then
+        if state.editor.dirty then
+          state.dialog = { kind = "discard", name = path_mod.basename(state.editor.path) }
+        else
+          state.editor = nil
+        end
+      elseif id == "discard_dlg:confirm" then
+        state.dialog = nil
         state.editor = nil
       elseif id == "prop_sheet:dismiss" then
         state.properties = nil
@@ -831,6 +849,7 @@ return {
       elseif
         id == "name_dlg:dismiss"
         or id == "del_dlg:dismiss"
+        or id == "discard_dlg:dismiss"
         or id == "preview_dlg:dismiss"
         or id == "preview_dlg:confirm"
       then
@@ -870,7 +889,9 @@ return {
     local jtag = state.job_state.tag
     if jtag == "Conflict" then
       sheet = conflicts_mod.render_dialog(state.job_state, state.conflict_apply_all)
-    elseif state.editor then
+    elseif state.editor and not (state.dialog and state.dialog.kind == "discard") then
+      -- Android has already moved a sheet out of sight when it says that it was dismissed, so it goes for as long as
+      -- the question is open and comes back as a new one.
       sheet = editor_mod.render_sheet(state.editor)
     elseif state.archive then
       sheet = archives_mod.render_sheet(state.archive)
