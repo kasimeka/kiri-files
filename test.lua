@@ -388,6 +388,24 @@ return {
     })
   end,
 
+  ["trying a failed search again searches again"] = function(t)
+    local searches = 0
+    with_search(t, function(host, calls)
+      t.eq(host.view(ext).body.action_id, "refresh")
+      local listings = #calls.list
+      host.send(ext, { type = "click", id = "refresh" })
+      t.eq(#calls.list, listings)
+      t.eq(searches, 2)
+      t.eq(host.view(ext).body.total, 2)
+    end, {
+      search = function()
+        searches = searches + 1
+        if searches == 1 then return t.fail("unavailable") end
+        return { search = searches }
+      end,
+    })
+  end,
+
   ["a search that breaks off says why"] = function(t)
     with_search(t, function(host)
       t.eq(host.view(ext).body.type, "error_card")

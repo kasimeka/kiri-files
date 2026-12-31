@@ -633,7 +633,7 @@ return {
     if ev.type == "click" then
       local id = ev.id
       if id == "refresh" then
-        load_page(state, { refresh = true })
+        reload()
       elseif id == "back" then
         local previous = table.remove(state.trail)
         if previous then show_folder(state, previous) end
