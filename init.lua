@@ -799,7 +799,9 @@ return {
           local result = kiri.files.write_text { path = ed_path, text = ed_text }
           local st = kiri.state()
           if result.ok then
-            if st.editor and st.editor.path == ed_path then st.editor.dirty = false end
+            if st.editor and st.editor.path == ed_path then
+              st.editor.dirty = st.editor.text ~= ed_text
+            end
             kiri.toast(t("editor_saved"))
             kiri.commit(st)
             reload()

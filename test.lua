@@ -448,6 +448,35 @@ return {
     end, { "photo.png", "notes.txt" })
   end,
 
+  ["what is typed while a save runs is still unsaved"] = function(t)
+    local wait, go_on = hold()
+    local written = {}
+    with_folders(
+      t,
+      function(host)
+        host.send(ext, { type = "click", id = "item:/sdcard/notes.txt" })
+        host.send(ext, { type = "change", id = "editor_text", value = "one" })
+        host.send(ext, { type = "click", id = "editor_save" })
+        host.send(ext, { type = "change", id = "editor_text", value = "one two" })
+        go_on()
+        t.eq(host.toasts[1], "Saved")
+        t.eq(host.get_state().editor.dirty, true)
+
+        host.send(ext, { type = "click", id = "editor_save" })
+        go_on()
+        t.deep_eq(written, { "one", "one two" })
+        t.eq(host.get_state().editor.dirty, false)
+      end,
+      nil,
+      {
+        write_text = function(args)
+          written[#written + 1] = args.text
+          wait()
+        end,
+      }
+    )
+  end,
+
   ["a text file can be handed to an app the user picks"] = function(t)
     with_folders(t, function(host, calls)
       host.send(ext, { type = "long_click", id = "item:/sdcard/notes.txt" })
