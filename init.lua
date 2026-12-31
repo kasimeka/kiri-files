@@ -336,14 +336,8 @@ end
 
 local function init_async()
   kiri.spawn(function()
-    local loaded = prefs_mod.load()
     local storages = kiri.value(kiri.files.storages())
     local st = kiri.state()
-    st.sort_key = loaded.sort_key
-    st.sort_order = loaded.sort_order
-    st.hidden = loaded.hidden
-    st.bookmarks = loaded.bookmarks
-    st.recents = loaded.recents
     if storages then st.storages = storages end
     load_page(st, { refresh = true })
     kiri.commit(st)
@@ -506,6 +500,8 @@ end
 
 return {
   init = function()
+    -- Before anything can add to them, as every change stores the whole list.
+    local kept = prefs_mod.load()
     init_async()
     receive_files()
     return {
@@ -517,13 +513,13 @@ return {
       truncated = false,
       failure = nil,
       storages = storage_mod.default_storages(),
-      bookmarks = {},
-      recents = {},
+      bookmarks = kept.bookmarks,
+      recents = kept.recents,
       drawer_open = false,
       fab_expanded = false,
-      sort_key = "name",
-      sort_order = "asc",
-      hidden = "hide",
+      sort_key = kept.sort_key,
+      sort_order = kept.sort_order,
+      hidden = kept.hidden,
       search_query = "",
       search_id = nil,
       search_offset = 0,

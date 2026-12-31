@@ -765,6 +765,32 @@ return {
     end)
   end,
 
+  ["a file from another app leaves the recent folders and bookmarks that were kept"] = function(t)
+    local wait = hold()
+    local kept = { recents = "/sdcard/A\n/sdcard/B", bookmarks = "/sdcard/C", sort_key = "size" }
+    local listed = {}
+    t.with_host(function(namespace, name, args)
+      if namespace == "prefs" then
+        if name == "set" then kept[args.key] = args.value end
+        return kept[args.key]
+      elseif name == "opened" then
+        return { action = "share", files = { { uri = "u:1", name = "a" } }, refused = {} }
+      elseif name == "storages" then
+        return wait()
+      elseif name == "list" then
+        listed = args
+        return { offset = 0, total = 0, items = {}, truncated = false }
+      end
+      return name == "status" and { access = "local" } or nil
+    end, function(host)
+      host.mount(ext)
+      t.eq(listed.path, "/sdcard/Download")
+      t.eq(kept.recents, "/sdcard/Download\n/sdcard/A\n/sdcard/B")
+      t.eq(listed.sort, "size")
+      t.deep_eq(host.get_state().bookmarks, { "/sdcard/C" })
+    end)
+  end,
+
   ["several files keep their names, and saving can be left"] = function(t)
     local received = { { uri = "u:1", name = "a" }, { uri = "u:2", name = "b" } }
     with_saving(t, received, function(host, calls)
