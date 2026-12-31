@@ -19,6 +19,17 @@ local FOLDER_NAMES = { "Docs", "notes.txt" }
 local NOTE = { name = "note.txt", folder = "/sdcard", detail = "3 kB", mime = "text/plain" }
 local DEEP_NOTES = { name = "notes", folder = "/sdcard/Docs/old", directory = true }
 
+-- One function that keeps the host call it is made in waiting, and one that lets that call go on.
+local function hold()
+  local waiting ---@type thread?
+  return function()
+    waiting = coroutine.running()
+    coroutine.yield()
+  end, function()
+    assert(coroutine.resume(assert(waiting)))
+  end
+end
+
 -- Mounts the extension over a host whose every folder has 9,000 files and hands over `names` of them.
 local function with_folders(t, fn, names, overrides)
   local calls = { list = {}, open_with = {} }
@@ -578,6 +589,47 @@ return {
       host.send(ext, { type = "click", id = "del_dlg:confirm" })
       t.eq(host.get_state().job_state.tag, "Idle")
       t.eq(#host.toasts, 0)
+    end, nil, overrides)
+  end,
+
+  ["a second tap on an answer does not answer the next conflict"] = function(t)
+    local wait, go_on = hold()
+    local shown, answered = 0, {}
+    local overrides = {
+      start = function()
+        return { job = 4 }
+      end,
+      job = function()
+        shown = shown + 1
+        if shown > 1 then wait() end
+        return t.more {
+          state = "conflict",
+          op = "copy",
+          source = "/a/" .. shown,
+          target = "/b/" .. shown,
+          kind = "file_on_file",
+          can_merge = false,
+        }
+      end,
+      resolve = function(args)
+        answered[#answered + 1] = args.action
+      end,
+    }
+    with_folders(t, function(host)
+      host.send(ext, { type = "long_click", id = "item:/sdcard/notes.txt" })
+      host.send(ext, { type = "click", id = "sel_copy" })
+      host.send(ext, { type = "click", id = "fab_paste" })
+      t.eq(host.view(ext).sheet.title, "Already exists: 1")
+      host.send(ext, { type = "click", id = "conflict:replace" })
+      host.send(ext, { type = "click", id = "conflict:replace" })
+      host.send(ext, { type = "click", id = "conflict_sheet:dismiss" })
+      t.deep_eq(answered, { "replace" })
+      t.eq(host.view(ext).sheet, nil)
+
+      go_on()
+      t.eq(host.view(ext).sheet.title, "Already exists: 2")
+      host.send(ext, { type = "click", id = "conflict_sheet:dismiss" })
+      t.deep_eq(answered, { "replace", "skip" })
     end, nil, overrides)
   end,
 

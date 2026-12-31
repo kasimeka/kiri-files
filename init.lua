@@ -307,6 +307,16 @@ local function start_job(request, done)
   end)
 end
 
+-- An answer goes to whichever conflict the job waits at, so the one shown takes a single answer and is gone.
+local function answer_conflict(state, action, scope)
+  if state.job_state.tag ~= "Conflict" then return end
+  local job_id = state.job_id
+  state.job_state = jobs_mod.idle()
+  kiri.spawn(function()
+    kiri.files.resolve { job = job_id, action = action, scope = scope }
+  end)
+end
+
 -- Shows the folder to save in, with what another app sent below it.
 local function receive_files()
   kiri.spawn(function()
@@ -801,18 +811,10 @@ return {
         state.editor = nil
       elseif id == "prop_sheet:dismiss" then
         state.properties = nil
-      elseif id:sub(1, 9) == "conflict:" and state.job_id then
-        local action = id:sub(10)
-        local scope = state.conflict_apply_all and "apply_all" or "this_item"
-        local job_id = state.job_id
-        kiri.spawn(function()
-          kiri.files.resolve { job = job_id, action = action, scope = scope }
-        end)
-      elseif id == "conflict_sheet:dismiss" and state.job_id then
-        local job_id = state.job_id
-        kiri.spawn(function()
-          kiri.files.resolve { job = job_id, action = "skip", scope = "this_item" }
-        end)
+      elseif id:sub(1, 9) == "conflict:" then
+        answer_conflict(state, id:sub(10), state.conflict_apply_all and "apply_all" or "this_item")
+      elseif id == "conflict_sheet:dismiss" then
+        answer_conflict(state, "skip", "this_item")
       elseif id == "sel_delete" then
         local paths = selected_paths(state)
         if #paths > 0 then state.dialog = { kind = "confirm_delete", paths = paths } end
