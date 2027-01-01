@@ -26,6 +26,14 @@ local function storage_icon(kind)
   return "outlined.folder_open"
 end
 
+-- Whether `path` lies outside what the user keeps files in.
+function M.is_outside(path)
+  for _, root in ipairs { "/sdcard", "/storage", "/data/local/tmp" } do
+    if path == root or path:sub(1, #root + 1) == root .. "/" then return false end
+  end
+  return true
+end
+
 function M.default_storages()
   return DEFAULT_STORAGES
 end
@@ -78,6 +86,12 @@ function M.build_drawer(state)
       }
     end
     sections[#sections + 1] = { title = t("recent"), items = rec_items }
+  end
+
+  if state.root then
+    local id = state.system_writable and "system_lock" or "system_unlock"
+    local item = { id = id, label = t(id), icon = "outlined.shield", selected = false }
+    sections[#sections + 1] = { title = t("storage_system"), items = { item } }
   end
 
   return kiri.ui.drawer {

@@ -1,3 +1,9 @@
+local UNDER_ROOT = {
+  system = function()
+    return { writable = false, root = true }
+  end,
+}
+
 local archives_mod = require("src.archives")
 local conflicts_mod = require("src.conflicts")
 local editor_mod = require("src.editor")
@@ -150,6 +156,38 @@ local function drawer_items(host)
 end
 
 return {
+  ["root asks once before it changes what is not the user's storage"] = function(t)
+    with_folders(t, function(host, calls)
+      local function make(name)
+        host.send(ext, { type = "click", id = "fab_new_folder" })
+        host.send(ext, { type = "change", id = "name_dlg:confirm", value = name })
+      end
+      make("in_storage")
+      t.eq(calls.mkdir.path, "/sdcard/in_storage")
+      host.send(ext, { type = "click", id = "crumb:/" })
+      make("one")
+      t.eq(host.view(ext).dialog.id, "outside_dlg")
+      t.eq(calls.mkdir.path, "/sdcard/in_storage")
+      host.send(ext, { type = "click", id = "outside_dlg:confirm" })
+      t.eq(calls.mkdir.path, "/one")
+      make("two")
+      t.eq(calls.mkdir.path, "/two")
+    end, nil, UNDER_ROOT)
+  end,
+
+  ["the system is made writable after two questions"] = function(t)
+    with_folders(t, function(host, calls)
+      host.send(ext, { type = "click", id = "system_unlock" })
+      t.eq(host.view(ext).dialog.id, "unlock_dlg")
+      host.send(ext, { type = "click", id = "unlock_dlg:confirm" })
+      t.eq(host.view(ext).dialog.id, "unlock_again_dlg")
+      t.eq(calls.set_system_writable, nil)
+      host.send(ext, { type = "click", id = "unlock_again_dlg:confirm" })
+      t.deep_eq(calls.set_system_writable, { writable = true })
+      t.eq(host.view(ext).dialog, nil)
+    end, nil, UNDER_ROOT)
+  end,
+
   ["the drawer bookmarks the folder shown and removes a bookmark"] = function(t)
     with_folders(t, function(host)
       t.eq(host.view(ext).top_bar.navigation, "drawer")

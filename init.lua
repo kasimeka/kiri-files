@@ -105,10 +105,14 @@ local function load_page(state, opts)
     browser_mod.page_args(state, opts.offset or (state.page and state.page.offset) or 0, refresh)
   kiri.latest(SHOWN, function()
     local status = refresh and kiri.value(kiri.files.status()) or nil
+    local system = refresh and kiri.value(kiri.files.system()) or nil
     local result = kiri.files.list(args)
     local st = kiri.state()
     st.refreshing = false
     if status then st.privileged = status.access == "privileged" end
+    if system then
+      st.root, st.system_writable = system.root == true, system.writable == true
+    end
     if result.ok then
       local page = result.value
       st.page = { offset = page.offset, total = page.total, entries = page.items }
@@ -169,14 +173,45 @@ local function navigate_to(state, target_path)
   show_folder(state, target_path)
 end
 
+-- What waits for a yes to the first change outside the user's own storage.
+local waiting
+
+-- Calls `go`, after a question when root is about to change one of `paths` where a mistake can break an app or Android.
+local function guarded(state, paths, go)
+  if state.root and not state.may_change_outside then
+    for _, path in ipairs(paths) do
+      if storage_mod.is_outside(path) then
+        waiting = go
+        state.dialog = { kind = "outside", path = path }
+        return
+      end
+    end
+  end
+  go()
+end
+
 -- Runs one change to the folder shown, then reads it again; `done` is what to say when it worked.
-local function change(run, args, done)
+local function change(state, run, args, done)
+  guarded(state, { args.to or args.path }, function()
+    kiri.spawn(function()
+      local result = run(args)
+      if not result.ok then
+        kiri.toast(result.error.message)
+      elseif done then
+        kiri.toast(done)
+      end
+      reload()
+    end)
+  end)
+end
+
+local function set_system_writable(writable)
   kiri.spawn(function()
-    local result = run(args)
-    if not result.ok then
+    local result = kiri.files.set_system_writable { writable = writable }
+    if result.ok then
+      kiri.toast(t(writable and "system_unlocked" or "system_locked"))
+    else
       kiri.toast(result.error.message)
-    elseif done then
-      kiri.toast(done)
     end
     reload()
   end)
@@ -215,6 +250,27 @@ local function open_editor(path)
     kiri.commit(st)
   end
   return text ~= nil
+end
+
+local function save_text(path, text)
+  kiri.spawn(function()
+    local result = kiri.files.write_text { path = path, text = text }
+    local st = kiri.state()
+    if not result.ok then
+      kiri.toast(result.error.message)
+      return
+    end
+    if st.editor and st.editor.path == path then
+      st.editor.dirty = st.editor.text ~= text
+      if not st.editor.dirty and st.dialog and st.dialog.kind == "discard" then
+        st.dialog = nil
+        st.editor = nil
+      end
+    end
+    kiri.toast(t("editor_saved"))
+    kiri.commit(st)
+    reload()
+  end)
 end
 
 local function open_preview(path, as_text)
@@ -296,14 +352,22 @@ local function follow_job(job_id, done)
   end)
 end
 
-local function start_job(request, done)
-  kiri.spawn(function()
-    local result = kiri.files.start(request)
-    if result.ok then
-      follow_job(result.value.job, done)
-    else
-      kiri.toast(result.error.message)
+local function start_job(state, request, done)
+  local changed = { request.target }
+  if request.op == "move" or request.op == "delete" then
+    for _, path in ipairs(request.paths) do
+      changed[#changed + 1] = path
     end
+  end
+  guarded(state, changed, function()
+    kiri.spawn(function()
+      local result = kiri.files.start(request)
+      if result.ok then
+        follow_job(result.value.job, done)
+      else
+        kiri.toast(result.error.message)
+      end
+    end)
   end)
 end
 
@@ -383,6 +447,27 @@ local function build_dialog(state)
       title = t("delete_title", #(d.paths or {})),
       message = t("delete_message"),
       confirm_label = t("delete"),
+    }
+  elseif d.kind == "outside" then
+    return ui.confirm_dialog {
+      id = "outside_dlg",
+      title = t("outside_title"),
+      message = t("outside_message", d.path),
+      confirm_label = t("outside_confirm"),
+    }
+  elseif d.kind == "unlock_system" then
+    return ui.confirm_dialog {
+      id = "unlock_dlg",
+      title = t("unlock_title"),
+      message = t("unlock_message"),
+      confirm_label = t("unlock_continue"),
+    }
+  elseif d.kind == "unlock_system_again" then
+    return ui.confirm_dialog {
+      id = "unlock_again_dlg",
+      title = t("unlock_again_title"),
+      message = t("unlock_again_message"),
+      confirm_label = t("system_unlock"),
     }
   elseif d.kind == "discard" then
     return ui.confirm_dialog {
@@ -508,6 +593,9 @@ return {
       path = "/sdcard",
       trail = {},
       privileged = true,
+      root = false,
+      system_writable = false,
+      may_change_outside = false,
       page = nil,
       refreshing = false,
       truncated = false,
@@ -603,11 +691,12 @@ return {
         elseif d and text ~= "" then
           local target = path_mod.join(state.path, text)
           if d.kind == "new_folder" then
-            change(kiri.files.mkdir, { path = target })
+            change(state, kiri.files.mkdir, { path = target })
           elseif d.kind == "new_file" then
-            change(kiri.files.create_file, { path = target })
+            change(state, kiri.files.create_file, { path = target })
           elseif d.kind == "rename" and text ~= d.initial then
             change(
+              state,
               kiri.files.rename,
               { from = d.from, to = path_mod.join(path_mod.parent(d.from), text) }
             )
@@ -615,6 +704,7 @@ return {
             local archive = path_mod.join(state.path, path_mod.ensure_archive(text))
             local format = archives_mod.format_for_ext(archive)
             start_job(
+              state,
               { op = "archive", paths = d.paths, target = archive, format = format },
               t("archive_created")
             )
@@ -652,11 +742,11 @@ return {
       elseif id == "fab_new_file" then
         state.dialog = { kind = "new_file" }
       elseif id == "fab_paste" and state.clipboard then
-        start_job {
+        start_job(state, {
           op = state.clipboard.mode == "cut" and "move" or "copy",
           paths = state.clipboard.paths,
           target = state.path,
-        }
+        })
       elseif id == "sel_close" then
         state.selected = {}
       elseif id == "sel_all" then
@@ -754,7 +844,7 @@ return {
       elseif id == "save_cancel" then
         state.saving = nil
       elseif id == "save_here" and state.saving and saving_mod.can_save(state.saving) then
-        start_job(saving_mod.request(state.saving, state.path), t("saved"))
+        start_job(state, saving_mod.request(state.saving, state.path), t("saved"))
       elseif id == "sel_props" then
         local full = selected_paths(state)[1]
         if full then
@@ -778,7 +868,12 @@ return {
         local target_path = state.properties.path
         local new_mode = state.properties.mode_bits
         state.properties = nil
-        change(kiri.files.chmod, { path = target_path, mode = new_mode }, t("permissions_updated"))
+        change(
+          state,
+          kiri.files.chmod,
+          { path = target_path, mode = new_mode },
+          t("permissions_updated")
+        )
       elseif id == "sel_archive" then
         local paths = selected_paths(state)
         if #paths > 0 then
@@ -790,6 +885,7 @@ return {
         local target_dir = path_mod.parent(archive_path)
         state.archive = nil
         start_job(
+          state,
           { op = "extract", path = archive_path, target = target_dir },
           t("archive_extracted")
         )
@@ -798,23 +894,8 @@ return {
       elseif id == "editor_save" and state.editor then
         local ed_path = state.editor.path
         local ed_text = state.editor.text or ""
-        kiri.spawn(function()
-          local result = kiri.files.write_text { path = ed_path, text = ed_text }
-          local st = kiri.state()
-          if result.ok then
-            if st.editor and st.editor.path == ed_path then
-              st.editor.dirty = st.editor.text ~= ed_text
-              if not st.editor.dirty and st.dialog and st.dialog.kind == "discard" then
-                st.dialog = nil
-                st.editor = nil
-              end
-            end
-            kiri.toast(t("editor_saved"))
-            kiri.commit(st)
-            reload()
-          else
-            kiri.toast(result.error.message)
-          end
+        guarded(state, { ed_path }, function()
+          save_text(ed_path, ed_text)
         end)
       elseif id == "editor_sheet:dismiss" and state.editor then
         if state.editor.dirty then
@@ -839,13 +920,35 @@ return {
         state.dialog = nil
         state.viewer = nil
         state.selected = {}
-        start_job { op = "delete", paths = paths }
+        start_job(state, { op = "delete", paths = paths })
+      elseif id == "outside_dlg:confirm" and waiting then
+        local go = waiting
+        waiting = nil
+        state.dialog = nil
+        state.may_change_outside = true
+        go()
+      elseif id == "outside_dlg:dismiss" then
+        waiting = nil
+        state.dialog = nil
+      elseif id == "system_lock" then
+        state.drawer_open = false
+        set_system_writable(false)
+      elseif id == "system_unlock" then
+        state.drawer_open = false
+        state.dialog = { kind = "unlock_system" }
+      elseif id == "unlock_dlg:confirm" then
+        state.dialog = { kind = "unlock_system_again" }
+      elseif id == "unlock_again_dlg:confirm" then
+        state.dialog = nil
+        set_system_writable(true)
       elseif id == "job_err_dlg:dismiss" or id == "job_err_dlg:confirm" then
         state.job_state = jobs_mod.idle()
       elseif
         id == "name_dlg:dismiss"
         or id == "del_dlg:dismiss"
         or id == "discard_dlg:dismiss"
+        or id == "unlock_dlg:dismiss"
+        or id == "unlock_again_dlg:dismiss"
         or id == "preview_dlg:dismiss"
         or id == "preview_dlg:confirm"
       then

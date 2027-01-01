@@ -4,6 +4,8 @@ The file manager of [kirizuku](https://github.com/kasimeka/kirizuku), as a sandb
 
 kirizuku 2.3.0 and newer have it built in. New versions arrive by themselves, or from **Extensions -> Manage extensions -> Check for updates**. **App icon**, in Manage extensions, shows it among your apps as **kiri Files**.
 
+With the service started as root it also reaches other apps' data and the system. kirizuku asks for that by itself, and the extension asks once more before its first change there.
+
 ## Structure
 
 - `manifest.lua` — what kirizuku reads about the extension, here and in the package.
