@@ -22,8 +22,26 @@ local function storage_icon(kind)
     return "outlined.terminal"
   elseif kind == "system" then
     return "outlined.shield"
+  elseif kind == "profile" then
+    return "outlined.work_outline"
   end
   return "outlined.folder_open"
+end
+
+local function storage_label(storage)
+  if storage.kind ~= "profile" then return t("storage_" .. storage.kind) end
+  local label = storage.label or t("storage_profile")
+  return storage.paused and t("storage_paused", label) or label
+end
+
+-- Whether `path` is in a work profile that is paused.
+function M.is_paused(storages, path)
+  for _, storage in ipairs(storages or {}) do
+    if storage.paused and (path .. "/"):sub(1, #storage.path + 1) == storage.path .. "/" then
+      return true
+    end
+  end
+  return false
 end
 
 -- Whether `path` lies outside what the user keeps files in.
@@ -44,7 +62,7 @@ function M.build_drawer(state)
   for _, s in ipairs(storages) do
     storage_items[#storage_items + 1] = {
       id = "nav:" .. s.path,
-      label = t("storage_" .. s.kind),
+      label = storage_label(s),
       icon = storage_icon(s.kind),
       selected = state.path == s.path,
     }

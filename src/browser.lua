@@ -1,5 +1,6 @@
 local ui = kiri.ui
 local path_mod = require("src.path")
+local storage_mod = require("src.storage")
 local t = require("src.strings")
 
 local M = {}
@@ -82,7 +83,8 @@ end
 function M.render_body(state, sel_count)
   if state.failure then
     return ui.error_card {
-      message = state.failure,
+      message = storage_mod.is_paused(state.storages, state.path) and t("is_paused")
+        or state.failure,
       action_id = "refresh",
       action_label = t("try_again"),
     }

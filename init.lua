@@ -95,12 +95,24 @@ local function stop_search(state)
   end)
 end
 
+-- A profile may have been paused, made or deleted since.
+local function load_storages()
+  kiri.latest("storages", function()
+    local storages = kiri.value(kiri.files.storages())
+    if not storages then return end
+    local st = kiri.state()
+    st.storages = storages
+    kiri.commit(st)
+  end)
+end
+
 ---@param state table
 ---@param opts { offset?: integer, refresh?: boolean, push_recent?: boolean }
 local function load_page(state, opts)
   -- This ends the request before it, so a reading of the folder that it overtakes becomes its own.
   local refresh = opts.refresh == true or state.refreshing == true
   state.refreshing = refresh
+  if refresh then load_storages() end
   local args =
     browser_mod.page_args(state, opts.offset or (state.page and state.page.offset) or 0, refresh)
   kiri.latest(SHOWN, function()
@@ -400,9 +412,7 @@ end
 
 local function init_async()
   kiri.spawn(function()
-    local storages = kiri.value(kiri.files.storages())
     local st = kiri.state()
-    if storages then st.storages = storages end
     load_page(st, { refresh = true })
     kiri.commit(st)
   end)

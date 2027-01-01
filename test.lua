@@ -8,6 +8,7 @@ local archives_mod = require("src.archives")
 local conflicts_mod = require("src.conflicts")
 local editor_mod = require("src.editor")
 local ext = require("init")
+local files_strings = require("src.strings.en")
 local jobs_mod = require("src.jobs")
 local path_mod = require("src.path")
 local prefs_mod = require("src.prefs")
@@ -156,6 +157,59 @@ local function drawer_items(host)
 end
 
 return {
+  ["a work profile's storage is listed by its name"] = function(t)
+    local work = { path = "/storage/emulated/10", kind = "profile", label = "Work", user_id = 10 }
+    local resting = {
+      path = "/storage/emulated/11",
+      kind = "profile",
+      label = "Lab",
+      user_id = 11,
+      paused = true,
+    }
+    with_folders(
+      t,
+      function(host, calls)
+        local items = drawer_items(host)
+        t.eq(items["nav:/storage/emulated/10"].label, "Work")
+        t.eq(items["nav:/storage/emulated/11"].label, "Lab (paused)")
+        host.send(ext, { type = "click", id = "nav:/storage/emulated/10" })
+        t.eq(calls.list[#calls.list].path, "/storage/emulated/10")
+      end,
+      nil,
+      {
+        storages = function()
+          return { work, resting }
+        end,
+      }
+    )
+  end,
+
+  ["a folder that fails is paused only while its profile is"] = function(t)
+    local is_paused = true
+    with_folders(
+      t,
+      function(host)
+        host.send(ext, { type = "click", id = "nav:/storage/emulated/10" })
+        t.eq(host.view(ext).body.message, files_strings.is_paused)
+        is_paused = false
+        host.send(ext, { type = "resume" })
+        t.eq(host.view(ext).body.message, "closed")
+        t.eq(drawer_items(host)["nav:/storage/emulated/10"].label, "Work")
+      end,
+      nil,
+      {
+        list = function()
+          return t.fail("denied", "closed")
+        end,
+        storages = function()
+          local work = { path = "/storage/emulated/10", kind = "profile", label = "Work" }
+          work.user_id, work.paused = 10, is_paused
+          return { work }
+        end,
+      }
+    )
+  end,
+
   ["root asks once before it changes what is not the user's storage"] = function(t)
     with_folders(t, function(host, calls)
       local function make(name)
