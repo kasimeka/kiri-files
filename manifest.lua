@@ -1,7 +1,7 @@
 return {
   id = "files",
   name = "Files",
-  version = "2.6.0",
+  version = "2.6.1",
   repo = "kasimeka/kiri-files",
   description = "Browse and manage your files, Android/data and Android/obb included",
   translations = {
